@@ -1,0 +1,44 @@
+{
+  "name": "the-planets",
+  "productName": "The Planets",
+  "version": "0.1.0",
+  "description": "以 Holst《行星组曲》为灵感的 3D 太阳系与音乐探索应用",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -n vite,electron \"vite --port 5199 --strictPort\" \"wait-on tcp:5199 && ELECTRON_DEV_URL=http://localhost:5199 electron .\"",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --mac"
+  },
+  "build": {
+    "appId": "dev.kiro.theplanets",
+    "productName": "The Planets",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        "dmg"
+      ]
+    }
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "concurrently": "^10.1.0",
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "wait-on": "^9.5.1"
+  }
+}

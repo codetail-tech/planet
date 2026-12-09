@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws://localhost:*" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Planets</title>
+  </head>
+  <body>
+    <div id="stage"></div>
+
+    <header id="topbar">
+      <div class="brand">
+        <span class="brand-title">The Planets</span>
+        <span class="brand-sub">Holst · 行星组曲 Op. 32</span>
+      </div>
+      <div class="time-ctl no-drag">
+        <span id="date" class="date"></span>
+        <div class="seg" id="speeds"></div>
+        <button id="today" class="ghost">今天</button>
+      </div>
+      <div class="view-ctl no-drag">
+        <div class="seg" id="scale">
+          <button data-scale="vis" class="on">可视比例</button>
+          <button data-scale="real">真实比例</button>
+        </div>
+        <button id="overview" class="ghost">总览</button>
+      </div>
+    </header>
+
+    <nav id="suite" class="glass">
+      <div class="suite-head">七个乐章</div>
+      <ol id="movements"></ol>
+      <div class="suite-head">其他天体</div>
+      <ul id="others"></ul>
+    </nav>
+
+    <aside id="panel" class="glass hidden"></aside>
+
+    <footer id="player" class="glass hidden">
+      <div class="p-row">
+        <button id="p-play" class="round" title="播放 / 暂停（空格）">▶</button>
+        <div class="p-title">
+          <div id="p-name"></div>
+          <div id="p-section"></div>
+        </div>
+        <div class="p-meter">
+          <div id="p-bar"></div>
+          <div id="p-beats"></div>
+          <div id="p-rhythm"></div>
+        </div>
+        <div class="p-vol">
+          <span>音量</span>
+          <input id="p-volume" type="range" min="0" max="1" step="0.01" value="0.8" />
+        </div>
+        <button id="p-close" class="ghost" title="关闭">✕</button>
+      </div>
+      <div id="p-caption"></div>
+      <div class="p-progress-row">
+        <span id="p-time">0:00</span>
+        <div id="p-progress"><div id="p-sections"></div><div id="p-head"></div></div>
+        <span id="p-dur">0:00</span>
+      </div>
+    </footer>
+
+    <div id="toast"></div>
+
+    <div id="intro">
+      <div class="intro-card">
+        <div class="intro-kicker">Gustav Holst · 1914–1916</div>
+        <h1>The Planets</h1>
+        <p class="intro-lead">七个乐章，七颗行星。在真实的太阳系中聆听 Holst 的《行星组曲》。</p>
+        <ul id="intro-facts"></ul>
+        <button id="enter" class="primary">进入太阳系</button>
+        <p class="intro-hint">拖拽旋转 · 滚轮缩放 · 点击行星聆听 · 空格播放/暂停 · Esc 返回总览</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
