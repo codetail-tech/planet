@@ -105,6 +105,10 @@ export class SolarSystem {
   private shotDur = 30;
   private fly = { from: new THREE.Vector3(), fromTarget: new THREE.Vector3(), t: 0, dur: 2 };
   private lastFocusPos = new THREE.Vector3();
+  /** 鼠标所指的天体。星球的名字只在被指着时出现 */
+  private hoverId: BodyId | null = null;
+  /** 镜头飞行的进度 0–1，不在飞行中为 1 */
+  get flyProgress() { return this.mode === 'fly' ? this.fly.t : 1; }
 
   constructor(private container: HTMLElement) {
     const w = container.clientWidth, h = container.clientHeight;
@@ -170,6 +174,7 @@ export class SolarSystem {
     this.labels.domElement.addEventListener('pointerdown', (e) => { this.downAt = { x: e.clientX, y: e.clientY }; });
     this.labels.domElement.addEventListener('pointerup', (e) => this.handleClick(e));
     this.labels.domElement.addEventListener('pointermove', (e) => this.handleHover(e));
+    this.labels.domElement.addEventListener('pointerleave', () => { this.hoverId = null; });
   }
 
   setPickHandler(f: (id: BodyId) => void) { this.onPick = f; }
@@ -227,7 +232,8 @@ export class SolarSystem {
 
     // 标签：节目单式的罗马数字与名字
     const el = document.createElement('div');
-    el.className = `label label-${data.id}`;
+    el.className = `label label-${data.id} hidden`;
+    el.dataset.id = data.id;
     const num = data.movement ? `<span class="num">${data.movement.number}</span>` : '';
     el.innerHTML = `${num}<span class="name">${data.nameZh}</span>`;
     el.addEventListener('pointerup', (e) => { e.stopPropagation(); this.onPick(data.id); });
@@ -355,6 +361,7 @@ export class SolarSystem {
     this.shotDur = holdDur;
     this.fly = { from: this.camera.position.clone(), fromTarget: this.controls.target.clone(), t: 0, dur: flyDur };
     this.mode = 'fly';
+    this.hoverId = null;
   }
 
   private base() { return this.focus ? this.bodies.get(this.focus)!.radius : this.mapDist(30) * 1.7; }
@@ -393,7 +400,8 @@ export class SolarSystem {
         const d = Math.exp(THREE.MathUtils.lerp(Math.log(d0), Math.log(d1), e));
         this.controls.target.lerpVectors(f.fromTarget, target, e);
         this.camera.position.copy(this.controls.target).add(this.shotOffset(az, el, d));
-        if (f.t >= 1) this.mode = 'cine';
+        // 落定时鼠标下面多半已经换了一颗星，等鼠标再动时重新判断
+        if (f.t >= 1) { this.mode = 'cine'; this.hoverId = null; }
       } else {
         this.controls.target.copy(target);
         this.camera.position.copy(target).add(dest);
@@ -414,7 +422,18 @@ export class SolarSystem {
     this.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hit = this.raycaster.intersectObjects([...this.bodies.values()].map((v) => v.mesh), false)[0];
-    return (hit?.object.userData.bodyId as BodyId) ?? null;
+    if (hit) return hit.object.userData.bodyId as BodyId;
+    // 远处的星球只有几个像素：鼠标落在它周围一小圈内也算指中
+    let best: BodyId | null = null, bestD = 16;
+    const p = new THREE.Vector3();
+    for (const v of this.bodies.values()) {
+      p.copy(v.group.position).project(this.camera);
+      if (p.z > 1) continue; // 在镜头背后
+      const x = rect.left + ((p.x + 1) / 2) * rect.width, y = rect.top + ((1 - p.y) / 2) * rect.height;
+      const d = Math.hypot(e.clientX - x, e.clientY - y);
+      if (d < bestD) { bestD = d; best = v.data.id; }
+    }
+    return best;
   }
 
   private downAt = { x: 0, y: 0 };
@@ -426,7 +445,10 @@ export class SolarSystem {
 
   private handleHover(e: PointerEvent) {
     if (e.buttons) return;
-    this.labels.domElement.style.cursor = this.pick(e) ? 'pointer' : 'grab';
+    // 指在名字上也算指着这颗星，否则名字一出现、射线离开星球，它又会消失
+    const onLabel = (e.target as HTMLElement).closest<HTMLElement>('.label')?.dataset.id as BodyId | undefined;
+    this.hoverId = onLabel ?? this.pick(e);
+    this.labels.domElement.style.cursor = this.hoverId ? 'pointer' : 'grab';
   }
 
   resize() {
@@ -511,7 +533,9 @@ export class SolarSystem {
       const el = v.label.element as HTMLElement;
       const d = this.camera.position.distanceTo(v.group.position);
       const near = this.focus === v.data.id && d < v.radius * 14;
-      el.classList.toggle('hidden', this.performing || near);
+      // 名字只在鼠标指着时出现；演奏中、镜头飞行中都不出现
+      const show = this.hoverId === v.data.id && !this.performing && !near && this.mode !== 'fly';
+      el.classList.toggle('hidden', !show);
       el.classList.toggle('active', this.focus === v.data.id);
     }
 

@@ -33,8 +33,20 @@ $('#quote').innerHTML = `
   <div class="en">“${HOLST_QUOTE.en}”</div>
   <div class="zh">${HOLST_QUOTE.zh}</div>
   <div class="by">— GUSTAV HOLST</div>`;
+// 开场镜头降入太阳系的这段时间里不显示任何文字（body.arriving），镜头快落定时再淡入。
+// 期间有操作（明显地移动鼠标、按键、选中星球）就提前结束
+let arriving = false, arriveAt = 0, arriveMove = 0;
+function endArrival() {
+  if (!arriving) return;
+  arriving = false;
+  document.body.classList.remove('arriving');
+}
 $('#enter').addEventListener('click', () => {
   document.body.classList.remove('intro');
+  document.body.classList.add('arriving');
+  arriving = true;
+  arriveAt = performance.now();
+  arriveMove = 0;
   $('#intro').classList.add('leaving');
   setTimeout(() => $('#intro').remove(), 2500);
   // 开场镜头：从远处缓缓降入太阳系
@@ -57,6 +69,9 @@ $('#programme').addEventListener('click', (e) => {
 });
 
 // ---------- 题卡 ----------
+/** 题记：英文在上为主，中文在下 */
+const epigraph = (en?: string, zh?: string) =>
+  `<div class="c-epi">${en ? `<div class="en">${en}</div>` : ''}${zh ? `<div class="zh">${zh}</div>` : ''}</div>`;
 function renderCard() {
   const card = $('#card');
   sys.frameShift = selected && !music.isPlaying ? 0.14 : 0;
@@ -69,7 +84,7 @@ function renderCard() {
       <div class="c-title">${m.titleEn}</div>
       <div class="c-zh">${m.titleZh}</div>
       <div class="c-rule"></div>
-      <div class="c-epi">${m.epigraph}</div>
+      ${epigraph(m.epigraphEn, m.epigraph)}
       <div class="c-meta">${m.tempo} · ${m.meter} · ${m.year}</div>
       ${track
         ? `<button class="c-listen" id="listen"><span class="ring"></span>${playingId === b.id ? '继 续' : '聆 听'}</button>
@@ -80,7 +95,7 @@ function renderCard() {
       <div class="c-title">${b.nameEn}</div>
       <div class="c-zh">${b.nameZh}</div>
       <div class="c-rule"></div>
-      <div class="c-epi">${b.line ?? ''}</div>`;
+      ${epigraph(b.lineEn, b.line)}`;
   }
   // 重新触发入场动画
   card.classList.add('hidden');
@@ -124,7 +139,7 @@ function renderNotes() {
     if (b.id !== 'sun') rows.push(['卫星', `${b.moons}`]);
     const track = b.movement?.ready ? getTrack(b.id) : null;
     const structure = track ? `<h3>乐 章 结 构</h3><ul>${track.sections.map((s) =>
-      `<li class="sec"><b>${s.name}</b><span class="t">${fmtTime(s.time)}</span>${s.note}</li>`).join('')}</ul>
+      `<li class="sec"><b>${s.nameEn}</b><span class="t">${fmtTime(s.time)}</span>${s.note}</li>`).join('')}</ul>
       <div class="src">${RECORDING_CREDIT.full}${RECORDING_CREDIT.sections}</div>` : '';
     const mvFacts = b.movement ? `<h3>乐 曲</h3><ul><li>${b.movement.summary}</li>${b.movement.facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : '';
     n.innerHTML = `<h2>${b.nameEn}<small>${b.nameZh}</small></h2>
@@ -151,6 +166,7 @@ $('#notes-btn').addEventListener('click', () => toggleNotes());
 
 // ---------- 选择 ----------
 function select(id: BodyId | null) {
+  endArrival();
   if (playingId && id !== playingId) closePerformance();
   selected = id;
   sys.focusOn(id);
@@ -191,23 +207,34 @@ function setupPlayer(id: BodyId) {
   $('#player').classList.remove('hidden');
   $('#p-name').textContent = BODY_MAP[id].movement!.titleEn;
   $('#p-ticks').innerHTML = track.sections.map((s) =>
-    `<span style="left:${(s.time / track.duration) * 100}%" data-name="${s.name}"></span>`).join('');
+    `<span class="tick" style="left:${(s.time / track.duration) * 100}%"><i>${s.nameEn}</i></span>`).join('');
+  fitTicks();
 }
 
-/** 字幕的中英两行 */
-type Bilingual = { zh: string; en: string };
+/** 进度条上的段落名：离下一个刻度太近、放不下的先隐藏，鼠标指到刻度时再显示 */
+function fitTicks() {
+  const ticks = [...document.querySelectorAll<HTMLElement>('#p-ticks .tick')];
+  const end = $('#p-progress').getBoundingClientRect().right + 16;
+  ticks.forEach((t, i) => {
+    const right = t.querySelector('i')!.getBoundingClientRect().right;
+    const next = ticks[i + 1]?.getBoundingClientRect().left ?? end;
+    t.classList.toggle('tight', right > next - 8);
+  });
+}
+// 窗口缩放、注记抽屉开合都会改变进度条宽度
+new ResizeObserver(fitTicks).observe($('#p-progress'));
+
+/** 段落名只用英文；诗句英文为主，中文在下 */
+type Line = { en: string; zh: string };
 let itTimer = 0;
-function showIntertitle(name: Bilingual, line: Bilingual, hold = 7000) {
+function showIntertitle(name: string, line: Line, hold = 7000) {
   const it = $('#intertitle');
   it.classList.remove('show');
   clearTimeout(itTimer);
-  const fill = (sel: string, t: Bilingual) => {
-    it.querySelector(`${sel} .zh`)!.textContent = t.zh;
-    it.querySelector(`${sel} .en`)!.textContent = t.en;
-  };
   itTimer = window.setTimeout(() => {
-    fill('.it-name', name);
-    fill('.it-line', line);
+    it.querySelector('.it-name')!.textContent = name;
+    it.querySelector('.it-line .en')!.textContent = line.en;
+    it.querySelector('.it-line .zh')!.textContent = line.zh;
     it.classList.add('show');
     itTimer = window.setTimeout(() => it.classList.remove('show'), hold);
   }, 700);
@@ -215,11 +242,12 @@ function showIntertitle(name: Bilingual, line: Bilingual, hold = 7000) {
 function hideIntertitle() { clearTimeout(itTimer); $('#intertitle').classList.remove('show'); }
 
 music.onSection((s: Section | null) => {
-  $('#p-section').textContent = s ? s.name : '';
+  $('#p-section').textContent = s ? s.nameEn : '';
   if (!s || !playingId) return;
   const idx = music.current!.sections.indexOf(s);
   if (music.isPlaying) {
-    showIntertitle({ zh: s.name, en: s.nameEn }, { zh: s.caption, en: s.captionEn });
+    // 第一段镜头从远处推近，只留画面和音乐；从第二段开始出字幕
+    if (idx > 0) showIntertitle(s.nameEn, { en: s.captionEn, zh: s.caption });
     const shot = SHOTS[playingId]?.[idx];
     if (shot && selected === playingId) sys.setShot(shot, s.end - s.time, idx === 0 ? 5 : 3.5);
   }
@@ -229,7 +257,7 @@ music.onEnd(() => {
   // 曲终：留一段寂静，再回到题卡
   setTimeout(() => {
     if (music.isPlaying) return;
-    showIntertitle({ zh: '', en: '' }, { zh: '终', en: 'Fine' }, 4000);
+    showIntertitle('', { en: 'Fine', zh: '' }, 4000);
     sys.focusOn(selected);
     renderCard();
   }, 1500);
@@ -251,7 +279,14 @@ function wake() {
   clearTimeout(wakeTimer);
   wakeTimer = window.setTimeout(() => document.body.classList.remove('awake'), 2600);
 }
-window.addEventListener('pointermove', wake);
+window.addEventListener('pointermove', (e) => {
+  // 开场：点完“开始”手还会带动鼠标，所以先等 1.5 秒，再累计移动距离
+  if (arriving && performance.now() - arriveAt > 1500) {
+    arriveMove += Math.hypot(e.movementX, e.movementY);
+    if (arriveMove > 80) endArrival();
+  }
+  wake();
+});
 
 let wasPlaying = false;
 function syncPlayState() {
@@ -269,6 +304,7 @@ function syncPlayState() {
 
 // ---------- 键盘 ----------
 window.addEventListener('keydown', (e) => {
+  endArrival();
   if (e.code === 'Space') {
     e.preventDefault();
     if (music.current) music.toggle();
@@ -290,6 +326,8 @@ function frame(now: number) {
 
   music.update(dt);
   syncPlayState();
+  // 开场镜头快落定时，界面文字淡入
+  if (arriving && sys.flyProgress > 0.85) endArrival();
   fx.update(dt, music.isPlaying ? music.level() * 0.6 : 0, music.isPlaying);
   // 标为 fade 的段落：画面随音乐一起沉入黑暗；结束后再慢慢亮回来
   const sec = music.isPlaying ? music.section : null;

@@ -34,13 +34,16 @@ body.performing.awake #player { opacity: 1; }
   display: flex; align-items: baseline; gap: 7px;
   font-family: var(--zh); font-size: 12px; letter-spacing: 0.18em;
   color: rgba(236, 227, 208, 0.55); padding: 2px 6px; cursor: pointer;
-  transition: opacity 0.8s, color 0.3s; pointer-events: auto; white-space: nowrap;
+  transition: opacity 0.3s, color 0.3s; pointer-events: auto; white-space: nowrap;
 }
 .label .num { font-family: var(--display); font-size: 11px; color: var(--gold); letter-spacing: 0.05em; }
 .label:hover, .label.active { color: var(--paper); }
-.label.hidden { opacity: 0; pointer-events: none; display: flex !important; }
+/* 名字只在鼠标指向星球时出现：出现得快，消失得慢一些 */
+.label.hidden { opacity: 0; pointer-events: none; display: flex !important; transition: opacity 0.6s, color 0.3s; }
 .label-sun { color: rgba(233, 207, 150, 0.7); }
-body.intro .label { opacity: 0 !important; }
+body.intro .label, body.arriving .label { opacity: 0 !important; pointer-events: none !important; }
+/* 开场镜头降入太阳系时不显示任何文字，落定后再淡入 */
+body.arriving .fade-ui { opacity: 0; pointer-events: none; }
 .label-earth { color: rgba(236, 227, 208, 0.35); font-size: 11px; }
 
 /* ---------- 题名 ---------- */
@@ -90,7 +93,9 @@ body.intro .label { opacity: 0 !important; }
 #card .c-title { font-family: var(--display); font-style: italic; font-size: 30px; margin-top: 12px; line-height: 1.25; }
 #card .c-zh { font-family: var(--zh); font-size: 14px; letter-spacing: 0.35em; color: var(--dim); margin-top: 10px; }
 #card .c-rule { width: 56px; height: 1px; background: var(--gold); margin: 26px 0 22px; opacity: 0.7; }
-#card .c-epi { font-family: var(--zh); font-size: 17px; line-height: 1.9; letter-spacing: 0.08em; color: rgba(236, 227, 208, 0.85); }
+/* 题记：英文在上为主，中文在下略小 */
+#card .c-epi .en { font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.5; letter-spacing: 0.01em; color: rgba(236, 227, 208, 0.9); }
+#card .c-epi .zh { font-family: var(--zh); font-size: 14px; line-height: 1.8; letter-spacing: 0.08em; color: var(--dim); margin-top: 8px; }
 #card .c-meta { font-style: italic; font-size: 13px; color: var(--dim); margin-top: 18px; letter-spacing: 0.06em; }
 #card .c-listen {
   margin-top: 34px; display: inline-flex; align-items: center; gap: 14px;
@@ -114,12 +119,12 @@ body.intro .label { opacity: 0 !important; }
 }
 #intertitle.show { opacity: 1; }
 #intertitle span { display: block; }
-#intertitle span:empty { display: none; }
-.it-name { margin-bottom: 18px; }
-.it-name .zh { font-family: var(--zh); font-size: 12px; letter-spacing: 0.8em; padding-left: 0.8em; color: var(--gold); }
-.it-name .en { font-family: var(--serif); font-size: 10.5px; letter-spacing: 0.42em; padding-left: 0.42em; text-transform: uppercase; color: var(--gold); opacity: 0.85; margin-top: 7px; }
-.it-line .zh { font-family: var(--zh); font-size: 26px; letter-spacing: 0.22em; color: rgba(236, 227, 208, 0.92); }
-.it-line .en { font-family: var(--serif); font-style: italic; font-size: 18px; letter-spacing: 0.03em; color: rgba(236, 227, 208, 0.8); margin-top: 10px; }
+#intertitle .it-name:empty, #intertitle span:empty { display: none; }
+/* 段落名只用英文；诗句英文在上为主，中文在下略小 */
+.it-name { font-family: var(--serif); font-size: 12px; letter-spacing: 0.5em; padding-left: 0.5em; text-transform: uppercase; color: var(--gold); margin-bottom: 16px; }
+.it-line { padding: 0 8vw; }
+.it-line .en { font-family: var(--serif); font-style: italic; font-size: 26px; letter-spacing: 0.02em; color: rgba(236, 227, 208, 0.94); }
+.it-line .zh { font-family: var(--zh); font-size: 17px; letter-spacing: 0.2em; padding-left: 0.2em; color: rgba(236, 227, 208, 0.72); margin-top: 10px; }
 
 /* ---------- 节拍 ---------- */
 
@@ -134,12 +139,21 @@ body.performing #player { opacity: 0; }
 #p-play.playing::before { left: 10px; top: 10px; width: 3px; height: 11px; border: 0; background: var(--gold-hi); box-shadow: 6px 0 0 var(--gold-hi); }
 #p-meta { min-width: 220px; display: flex; flex-direction: column; gap: 3px; }
 #p-name { font-family: var(--display); font-style: italic; font-size: 15px; }
-#p-section { font-family: var(--zh); font-size: 11px; letter-spacing: 0.4em; color: var(--gold); }
+#p-section { font-family: var(--serif); font-size: 10.5px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gold); }
 #p-progress { position: relative; flex: 1; height: 22px; cursor: pointer; }
 #p-track { position: absolute; left: 0; right: 0; top: 11px; height: 1px; background: var(--faint); }
 #p-fill { position: absolute; left: 0; top: 10.5px; height: 2px; background: var(--gold-hi); width: 0; box-shadow: 0 0 8px var(--gold); }
-#p-ticks span { position: absolute; top: 6px; width: 1px; height: 11px; background: var(--dim); }
-#p-ticks span::after { content: attr(data-name); position: absolute; top: -16px; left: 4px; font-family: var(--zh); font-size: 10px; letter-spacing: 0.2em; color: var(--faint); white-space: nowrap; }
+#p-ticks .tick { position: absolute; top: 6px; width: 1px; height: 11px; background: var(--dim); }
+/* 刻度两侧加宽的感应区：鼠标指到刻度附近就显示段落名 */
+#p-ticks .tick::before { content: ''; position: absolute; left: -7px; width: 15px; top: -18px; bottom: -5px; }
+#p-ticks .tick i {
+  position: absolute; top: -16px; left: 4px; padding-right: 4px; font-style: normal;
+  font-family: var(--serif); font-size: 9.5px; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--faint); white-space: nowrap; pointer-events: none; transition: opacity 0.25s;
+}
+/* 离下一个刻度太近、放不下的名字平时隐藏 */
+#p-ticks .tick.tight i { opacity: 0; }
+#p-ticks .tick:hover i { opacity: 1; color: var(--dim); background: var(--ink); z-index: 1; }
 #p-time { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 40px; }
 #p-close { font-family: var(--zh); font-size: 12px; letter-spacing: 0.3em; color: var(--dim); }
 #p-close:hover { color: var(--paper); }
@@ -161,7 +175,7 @@ body.performing #player { opacity: 0; }
 #notes ul { margin: 0; padding: 0; list-style: none; }
 #notes li { font-family: var(--zh); font-size: 13px; line-height: 1.85; color: rgba(236, 227, 208, 0.78); margin-bottom: 10px; padding-left: 14px; position: relative; }
 #notes li::before { content: '·'; position: absolute; left: 0; color: var(--gold); }
-#notes .sec b { font-weight: 400; color: var(--gold-hi); letter-spacing: 0.2em; margin-right: 8px; }
+#notes .sec b { font-weight: 400; font-family: var(--serif); font-size: 0.85em; text-transform: uppercase; color: var(--gold-hi); letter-spacing: 0.14em; margin-right: 8px; }
 #notes .sec .t { font-family: var(--serif); font-style: italic; color: var(--faint); margin-right: 8px; font-size: 0.92em; }
 #notes .src { font-size: 11px; color: var(--faint); font-style: italic; margin-top: 26px; line-height: 1.6; }
 .ctl { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; font-family: var(--zh); font-size: 12px; color: var(--dim); letter-spacing: 0.1em; }
