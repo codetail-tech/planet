@@ -30,8 +30,8 @@ function celesta(s: SectionWriter, bar: number, chord: Pitch[], vel: number, bea
 export function buildVenus() {
   return new ScoreBuilder('Venus, the Bringer of Peace')
     .section({
-      name: '黎明 · 圆号独奏', bars: 8, meter: 4, bpm: BPM,
-      caption: '独奏圆号缓缓上行，长笛以一串下行和弦作答。《火星》里沉重的铜管与打击乐在这里全部休止。',
+      name: '晨光', caption: '战火熄灭之后，一支圆号在晨光里醒来。', bars: 8, meter: 4, bpm: BPM,
+      note: '独奏圆号缓缓上行，长笛以一串下行和弦作答。《火星》里沉重的铜管与打击乐在这里全部休止。',
     }, (s) => {
       s.line(0, 0, 'horn', HORN_CALL, (i) => 0.42 + i * 0.03, 'melody');
       s.note(2, 0, 8, 'strings', ['Eb3', 'Bb3'], 0.25);
@@ -42,8 +42,8 @@ export function buildVenus() {
       celesta(s, 6, ['Eb4', 'G4', 'Bb4'], 0.3, [2, 3.5]);
     })
     .section({
-      name: '独奏小提琴', bars: 10, meter: 4, bpm: BPM,
-      caption: '独奏小提琴唱出温柔的旋律。竖琴的分解和弦与钢片琴的高音像闪烁的星光。',
+      name: '低语', caption: '有人轻声歌唱，像是说给自己听。', bars: 10, meter: 4, bpm: BPM,
+      note: '独奏小提琴唱出温柔的旋律。竖琴的分解和弦与钢片琴的高音像闪烁的星光。',
     }, (s) => {
       const chords: Pitch[][] = [
         ['Eb3', 'Bb3', 'G4'], ['C3', 'G3', 'Eb4'], ['Ab2', 'Eb3', 'C4'], ['Bb2', 'F3', 'D4'], ['Eb3', 'Bb3', 'G4'],
@@ -68,8 +68,8 @@ export function buildVenus() {
       ], (i) => 0.5 + Math.sin(i / 3) * 0.08, 'melody');
     })
     .section({
-      name: '摇曳的和弦', bars: 8, meter: 4, bpm: BPM,
-      caption: '两个和弦来回摇曳，没有明确的方向，时间仿佛静止。双簧管与圆号轮流歌唱。',
+      name: '停驻', caption: '时间在这里停住了。', bars: 8, meter: 4, bpm: BPM,
+      note: '两个和弦来回摇曳，没有明确的方向，时间仿佛静止。双簧管与圆号轮流歌唱。',
     }, (s) => {
       const rockA: Pitch[][] = [['Eb4', 'G4', 'Bb4'], ['Db4', 'F4', 'Bb4']];
       const rockB: Pitch[][] = [['C4', 'Eb4', 'G4'], ['B3', 'D4', 'G4']];
@@ -88,8 +88,8 @@ export function buildVenus() {
       ], 0.45, 'melody');
     })
     .section({
-      name: '归于宁静', bars: 8, meter: 4, bpm: BPM, bpmEnd: 40,
-      caption: '开头的圆号动机再次出现。音乐逐渐放慢，消散在降 E 大调的和弦里。',
+      name: '安眠', caption: '光，慢慢沉入光里。', bars: 8, meter: 4, bpm: BPM, bpmEnd: 40,
+      note: '开头的圆号动机再次出现。音乐逐渐放慢，消散在降 E 大调的和弦里。',
     }, (s) => {
       s.line(0, 0, 'horn', HORN_CALL, 0.38, 'melody');
       s.note(0, 0, 16, 'strings', ['Eb3', 'Bb3', 'G4'], 0.24);

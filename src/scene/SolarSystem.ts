@@ -5,10 +5,13 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { AU_KM, BODIES, type BodyData, type BodyId } from '../data/planets';
 import { centuriesSinceJ2000, eclipticPosition, orbitAt } from '../astro/kepler';
 import { glowTexture, planetTexture, saturnRingTexture, SATURN_RING } from './textures';
 import { atmosphereMaterial } from './atmosphere';
+import { GradeShader, nebulaMaterial } from './shaders';
+import { BROWSE_SHOT, cloneMood, lerpMood, MOODS, OVERVIEW_SHOT, type Mood, type Shot } from './mood';
 
 // ---------- 比例映射 ----------
 // 可视比例：距离与半径做幂次压缩，让整个太阳系同屏可见
@@ -36,7 +39,7 @@ export interface BodyView {
   mesh: THREE.Mesh;          // 自转
   atmo?: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   halo: THREE.Sprite;        // 音乐驱动的辉光
-  orbit?: THREE.Line;
+  orbit?: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   label: CSS2DObject;
   ecl: THREE.Vector3;        // 黄道坐标（AU）
   distAU: number;
@@ -44,7 +47,10 @@ export interface BodyView {
 }
 
 const ecl2three = (x: number, y: number, z: number, out = new THREE.Vector3()) => out.set(x, z, -y);
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+type CamMode = 'fly' | 'cine' | 'free';
 
 export class SolarSystem {
   readonly scene = new THREE.Scene();
@@ -52,26 +58,49 @@ export class SolarSystem {
   readonly renderer: THREE.WebGLRenderer;
   readonly controls: OrbitControls;
   readonly bodies = new Map<BodyId, BodyView>();
-  readonly bloom: UnrealBloomPass;
 
   date = new Date();
-  daysPerSecond = 2;
+  daysPerSecond = 0.6;
   /** 0 = 可视比例，1 = 真实比例 */
   scaleT = 0;
   private scaleTarget = 0;
   focus: BodyId | null = null;
+  /** 演奏中：隐藏标签、淡化轨道 */
+  performing = false;
+  /** 画面中心横向偏移（屏宽比例），给题卡留位置 */
+  frameShift = 0;
+  private shiftNow = 0;
+
+  // 音乐效果叠加量（由 MusicFX 写入）
+  fxBloom = 0;
+  flash = new THREE.Color(0, 0, 0);
+  shake = 0;
+
+  private mood: Mood = cloneMood(MOODS.night);
+  private moodTarget: Mood = MOODS.night;
 
   private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
+  private grade: ShaderPass;
   private labels: CSS2DRenderer;
   private belt: THREE.Points;
   private beltAU: Float32Array;
   private sunGlow: THREE.Sprite;
+  private sunLight: THREE.PointLight;
+  private stars: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+  private nebula: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
-  private fly: { from: THREE.Vector3; fromTarget: THREE.Vector3; t: number; dur: number; dist: number } | null = null;
-  private lastFocusPos = new THREE.Vector3();
   private onPick: (id: BodyId) => void = () => {};
-  shake = 0;
+  private time = 0;
+
+  // 镜头
+  private mode: CamMode = 'fly';
+  private shot: Shot = { ...OVERVIEW_SHOT };
+  private shotT = 0;
+  private shotDur = 30;
+  private fly = { from: new THREE.Vector3(), fromTarget: new THREE.Vector3(), t: 0, dur: 2 };
+  private lastFocusPos = new THREE.Vector3();
 
   constructor(private container: HTMLElement) {
     const w = container.clientWidth, h = container.clientHeight;
@@ -79,7 +108,6 @@ export class SolarSystem {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
     container.appendChild(this.renderer.domElement);
 
     this.labels = new CSS2DRenderer();
@@ -87,27 +115,35 @@ export class SolarSystem {
     this.labels.domElement.className = 'label-layer';
     container.appendChild(this.labels.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(45, w / h, 0.0001, 50000);
-    this.camera.position.set(0, 120, 230);
+    this.camera = new THREE.PerspectiveCamera(40, w / h, 0.0001, 60000);
+    this.camera.position.set(0, 900, 1400);
 
     this.controls = new OrbitControls(this.camera, this.labels.domElement);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 0.002;
+    this.controls.dampingFactor = 0.06;
     this.controls.maxDistance = 6000;
-    this.controls.zoomSpeed = 1.2;
+    this.controls.rotateSpeed = 0.6;
+    this.controls.addEventListener('start', () => { if (this.mode !== 'fly') this.mode = 'free'; });
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.9, 0.55, 0.82);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.85, 0.6, 0.8);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.grade = new ShaderPass(GradeShader);
+    this.composer.addPass(this.grade);
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.06));
-    const sunLight = new THREE.PointLight(0xfff4e0, 3.2, 0, 0);
-    this.scene.add(sunLight);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.035));
+    this.sunLight = new THREE.PointLight(0xfff4e0, 3.2, 0, 0);
+    this.scene.add(this.sunLight);
 
-    this.scene.add(this.makeStars());
+    this.nebula = new THREE.Mesh(new THREE.SphereGeometry(30000, 64, 32), nebulaMaterial());
+    this.nebula.renderOrder = -2;
+    this.scene.add(this.nebula);
+    this.stars = this.makeStars();
+    this.stars.renderOrder = -1;
+    this.scene.add(this.stars);
+
     this.sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTexture(), color: 0xffb54d, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
     }));
@@ -115,22 +151,26 @@ export class SolarSystem {
 
     for (const b of BODIES) this.addBody(b);
 
-    this.beltAU = this.makeBeltAU(2600);
+    this.beltAU = this.makeBeltAU(2400);
     this.belt = new THREE.Points(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.beltAU.length), 3)),
-      new THREE.PointsMaterial({ color: 0x9a8f80, size: 1.4, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }),
+      new THREE.PointsMaterial({ color: 0x8a7a60, size: 1, sizeAttenuation: false, transparent: true, opacity: 0.28, depthWrite: false }),
     );
     this.scene.add(this.belt);
 
-    this.applyScale(true);
+    this.applyScale();
     this.updatePositions();
+    this.setShot(OVERVIEW_SHOT, 30, 6);
 
     window.addEventListener('resize', () => this.resize());
+    this.labels.domElement.addEventListener('pointerdown', (e) => { this.downAt = { x: e.clientX, y: e.clientY }; });
     this.labels.domElement.addEventListener('pointerup', (e) => this.handleClick(e));
     this.labels.domElement.addEventListener('pointermove', (e) => this.handleHover(e));
   }
 
   setPickHandler(f: (id: BodyId) => void) { this.onPick = f; }
+  setMood(m: Mood) { this.moodTarget = m; }
+  get currentMood() { return this.mood; }
 
   // ---------- 构建 ----------
 
@@ -171,7 +211,6 @@ export class SolarSystem {
         map: saturnRingTexture(), transparent: true, side: THREE.DoubleSide, roughness: 1, depthWrite: false,
       }));
       ring.rotation.x = -Math.PI / 2;
-      // 环的尺寸以赤道半径为单位，球体以平均半径为单位
       ring.scale.setScalar(SATURN_RING.equatorialKm / data.radiusKm);
       tilt.add(ring);
     }
@@ -182,31 +221,31 @@ export class SolarSystem {
     }));
     group.add(halo);
 
+    // 标签：节目单式的罗马数字与名字
     const el = document.createElement('div');
-    el.className = `label${isSun ? ' label-sun' : ''}`;
-    el.innerHTML = `<span class="dot" style="background:${data.color}"></span><span class="name">${data.nameZh}</span>`;
-    el.dataset.id = data.id;
+    el.className = `label label-${data.id}`;
+    const num = data.movement ? `<span class="num">${data.movement.number}</span>` : '';
+    el.innerHTML = `${num}<span class="name">${data.nameZh}</span>`;
     el.addEventListener('pointerup', (e) => { e.stopPropagation(); this.onPick(data.id); });
     const label = new CSS2DObject(el);
-    label.center.set(-0.08, 0.5);
+    label.center.set(-0.15, 0.5);
     group.add(label);
 
     this.scene.add(group);
 
     const view: BodyView = { data, group, tilt, mesh, atmo, halo, label, ecl: new THREE.Vector3(), distAU: 0, radius: 1 };
     if (data.elements) {
-      const line = new THREE.Line(
+      view.orbit = new THREE.Line(
         new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(361 * 3), 3)),
-        new THREE.LineBasicMaterial({ color: new THREE.Color(data.color).lerp(new THREE.Color('#ffffff'), 0.3), transparent: true, opacity: 0.32, depthWrite: false }),
+        new THREE.LineBasicMaterial({ color: 0xc9a96a, transparent: true, opacity: 0.16, depthWrite: false }),
       );
-      view.orbit = line;
-      this.scene.add(line);
+      this.scene.add(view.orbit);
     }
     this.bodies.set(data.id, view);
   }
 
   private makeStars() {
-    const n = 7000;
+    const n = 6000;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     const c = new THREE.Color();
     for (let i = 0; i < n; i++) {
@@ -214,17 +253,16 @@ export class SolarSystem {
       const r = 20000;
       pos.set([r * s * Math.cos(th), r * u, r * s * Math.sin(th)], i * 3);
       const t = Math.random();
-      c.setHSL(t < 0.7 ? 0.6 : t < 0.9 ? 0.1 : 0.0, 0.3 + Math.random() * 0.3, 0.6 + Math.random() * 0.4);
-      const bright = Math.pow(Math.random(), 3) * 0.9 + 0.1;
+      c.setHSL(t < 0.6 ? 0.6 : t < 0.9 ? 0.11 : 0.03, 0.25 + Math.random() * 0.3, 0.6 + Math.random() * 0.4);
+      const bright = Math.pow(Math.random(), 3.5) * 0.9 + 0.08;
       col.set([c.r * bright, c.g * bright, c.b * bright], i * 3);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    return new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false }));
+    return new THREE.Points(g, new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false, vertexColors: true, depthWrite: false, transparent: true }));
   }
 
-  /** 主带小行星：半长轴 2.1–3.3 AU，倾角小于约 15° */
   private makeBeltAU(n: number) {
     const arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
@@ -242,7 +280,6 @@ export class SolarSystem {
   get isRealScale() { return this.scaleTarget === 1; }
 
   private mapDist(au: number) {
-    // 在对数空间插值，过渡更平滑
     const v = visDist(au), r = realDist(au);
     return Math.exp(THREE.MathUtils.lerp(Math.log(v), Math.log(r), this.scaleT));
   }
@@ -252,15 +289,15 @@ export class SolarSystem {
     return Math.exp(THREE.MathUtils.lerp(Math.log(v), Math.log(r), this.scaleT));
   }
 
-  private applyScale(force = false) {
+  private applyScale() {
     const T = centuriesSinceJ2000(this.date);
+    const p = new THREE.Vector3();
     for (const v of this.bodies.values()) {
       v.radius = this.mapRadius(v.data);
       v.tilt.scale.setScalar(v.radius);
       if (v.orbit && v.data.elements && v.data.rates) {
         const o = orbitAt(v.data.elements, v.data.rates, T);
         const attr = v.orbit.geometry.attributes.position as THREE.BufferAttribute;
-        const p = new THREE.Vector3();
         for (let i = 0; i <= 360; i++) {
           const [x, y, z] = eclipticPosition(o, (i / 360) * Math.PI * 2);
           const r = Math.hypot(x, y, z);
@@ -273,7 +310,6 @@ export class SolarSystem {
     }
     const bp = this.belt?.geometry.attributes.position as THREE.BufferAttribute | undefined;
     if (bp) {
-      const p = new THREE.Vector3();
       for (let i = 0; i < this.beltAU.length / 3; i++) {
         const x = this.beltAU[i * 3], y = this.beltAU[i * 3 + 1], z = this.beltAU[i * 3 + 2];
         const r = Math.hypot(x, y, z);
@@ -283,10 +319,7 @@ export class SolarSystem {
       bp.needsUpdate = true;
       this.belt.geometry.computeBoundingSphere();
     }
-    if (force) this.scaleT = this.scaleTarget;
   }
-
-  // ---------- 位置 ----------
 
   private updatePositions() {
     const T = centuriesSinceJ2000(this.date);
@@ -297,54 +330,77 @@ export class SolarSystem {
       v.distAU = Math.hypot(x, y, z);
       ecl2three(x, y, z, v.group.position).multiplyScalar(this.mapDist(v.distAU) / v.distAU);
     }
-    // 小行星带整体按约 4.6 年的平均周期转动（示意）
     const days = (this.date.getTime() - Date.UTC(2000, 0, 1)) / 86400_000;
     this.belt.rotation.y = -(days / 1680) * Math.PI * 2;
   }
 
-  // ---------- 相机 ----------
+  // ---------- 镜头 ----------
 
-  /** 聚焦天体；id 为 null 时回到总览 */
+  /** 聚焦天体（null 为总览），使用浏览机位 */
   focusOn(id: BodyId | null) {
     this.focus = id;
-    const dist = id ? this.viewDistance(id) : this.overviewDistance();
-    this.fly = { from: this.camera.position.clone(), fromTarget: this.controls.target.clone(), t: 0, dur: 1.8, dist };
     if (id) this.lastFocusPos.copy(this.bodies.get(id)!.group.position);
+    const shot = id ? { ...BROWSE_SHOT, k: id === 'saturn' ? 7 : id === 'sun' ? 5 : BROWSE_SHOT.k } : OVERVIEW_SHOT;
+    this.setShot(shot, 60, 2.4);
   }
 
-  private viewDistance(id: BodyId) {
-    const v = this.bodies.get(id)!;
-    return v.radius * (id === 'saturn' ? 7 : id === 'sun' ? 4.5 : 5);
+  /** 切换机位：飞行 flyDur 秒到达，然后在 holdDur 秒内缓慢推拉、绕行 */
+  setShot(shot: Shot, holdDur: number, flyDur = 3) {
+    this.shot = { ...shot };
+    this.shotT = 0;
+    this.shotDur = holdDur;
+    this.fly = { from: this.camera.position.clone(), fromTarget: this.controls.target.clone(), t: 0, dur: flyDur };
+    this.mode = 'fly';
   }
 
-  private overviewDistance() { return this.mapDist(30) * 1.7; }
+  private base() { return this.focus ? this.bodies.get(this.focus)!.radius : this.mapDist(30) * 1.7; }
+
+  /** 机位方位角的参考方向：聚焦时为“行星指向太阳” */
+  private frameAngle() {
+    if (!this.focus) return 0;
+    const p = this.bodies.get(this.focus)!.group.position;
+    return Math.atan2(-p.x, -p.z);
+  }
+
+  private shotOffset(az: number, el: number, dist: number) {
+    return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist);
+  }
 
   private updateCamera(dt: number) {
-    const focusView = this.focus ? this.bodies.get(this.focus)! : null;
-    const targetPos = focusView ? focusView.group.position : new THREE.Vector3();
+    const fv = this.focus ? this.bodies.get(this.focus)! : null;
+    const target = fv ? fv.group.position : new THREE.Vector3();
 
-    if (this.fly) {
-      const f = this.fly;
-      f.t = Math.min(1, f.t + dt / f.dur);
-      const k = easeInOut(f.t);
-      const dir = f.from.clone().sub(f.fromTarget).normalize();
-      if (!focusView) dir.set(0, 0.48, 0.88).normalize();
-      else if (dir.y < 0.15) dir.y = 0.15, dir.normalize();
-      const dest = targetPos.clone().addScaledVector(dir, f.dist);
-      this.controls.target.lerpVectors(f.fromTarget, targetPos, k);
-      // 距离在对数空间插值，避免长距离飞行时“冲过头”
-      const d0 = f.from.distanceTo(f.fromTarget), d1 = f.dist;
-      const d = Math.exp(THREE.MathUtils.lerp(Math.log(d0), Math.log(d1), k));
-      const dirNow = f.from.clone().sub(f.fromTarget).normalize().lerp(dest.clone().sub(targetPos).normalize(), k).normalize();
-      this.camera.position.copy(this.controls.target).addScaledVector(dirNow, d);
-      if (f.t >= 1) this.fly = null;
-    } else if (focusView) {
-      // 跟随目标运动
-      const delta = focusView.group.position.clone().sub(this.lastFocusPos);
+    if (this.mode === 'fly' || this.mode === 'cine') {
+      this.shotT += dt;
+      this.shot.az += this.shot.drift * dt;
+      const k = this.shot.kEnd ? Math.exp(THREE.MathUtils.lerp(Math.log(this.shot.k), Math.log(this.shot.kEnd), ease(Math.min(1, this.shotT / this.shotDur)))) : this.shot.k;
+      const azW = this.shot.az + this.frameAngle();
+      const dest = this.shotOffset(azW, this.shot.el, k * this.base());
+
+      if (this.mode === 'fly') {
+        const f = this.fly;
+        f.t = Math.min(1, f.t + dt / f.dur);
+        const e = ease(f.t);
+        const off0 = f.from.clone().sub(f.fromTarget);
+        const d0 = off0.length(), d1 = dest.length();
+        const az0 = Math.atan2(off0.x, off0.z), el0 = Math.asin(THREE.MathUtils.clamp(off0.y / d0, -1, 1));
+        const az = az0 + wrapAngle(azW - az0) * e;
+        const el = THREE.MathUtils.lerp(el0, this.shot.el, e);
+        const d = Math.exp(THREE.MathUtils.lerp(Math.log(d0), Math.log(d1), e));
+        this.controls.target.lerpVectors(f.fromTarget, target, e);
+        this.camera.position.copy(this.controls.target).add(this.shotOffset(az, el, d));
+        if (f.t >= 1) this.mode = 'cine';
+      } else {
+        this.controls.target.copy(target);
+        this.camera.position.copy(target).add(dest);
+      }
+    } else if (fv) {
+      // 自由操作：跟随行星运动
+      const delta = fv.group.position.clone().sub(this.lastFocusPos);
       this.camera.position.add(delta);
       this.controls.target.add(delta);
     }
-    if (focusView) this.lastFocusPos.copy(focusView.group.position);
+    if (fv) this.lastFocusPos.copy(fv.group.position);
   }
 
   // ---------- 交互 ----------
@@ -353,8 +409,7 @@ export class SolarSystem {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const meshes = [...this.bodies.values()].map((v) => v.mesh);
-    const hit = this.raycaster.intersectObjects(meshes, false)[0];
+    const hit = this.raycaster.intersectObjects([...this.bodies.values()].map((v) => v.mesh), false)[0];
     return (hit?.object.userData.bodyId as BodyId) ?? null;
   }
 
@@ -366,7 +421,7 @@ export class SolarSystem {
   }
 
   private handleHover(e: PointerEvent) {
-    if (e.buttons === 0) this.downAt = { x: e.clientX, y: e.clientY };
+    if (e.buttons) return;
     this.labels.domElement.style.cursor = this.pick(e) ? 'pointer' : 'grab';
   }
 
@@ -379,58 +434,96 @@ export class SolarSystem {
     this.labels.setSize(w, h);
   }
 
+  // ---------- 情绪 ----------
+
+  private applyMood(dt: number) {
+    lerpMood(this.mood, this.moodTarget, Math.min(1, dt * 0.9));
+    const m = this.mood;
+    const u = this.grade.uniforms;
+    u.uTint.value.copy(m.tint);
+    u.uShadow.value.copy(m.shadow);
+    u.uTintAmt.value = m.tintAmt;
+    u.uContrast.value = m.contrast;
+    u.uSaturation.value = m.saturation;
+    u.uVignette.value = m.vignette;
+    u.uGrain.value = m.grain;
+    u.uTime.value = this.time;
+    u.uAspect.value = this.camera.aspect;
+    u.uFlash.value.copy(this.flash);
+    this.flash.multiplyScalar(Math.pow(0.004, dt));
+    this.renderer.toneMappingExposure = m.exposure;
+    this.bloom.strength = m.bloom + this.fxBloom;
+
+    const sun = this.bodies.get('sun')!;
+    (sun.mesh.material as THREE.MeshBasicMaterial).color.copy(m.sun);
+    this.sunGlow.material.color.copy(m.sunGlow);
+    this.sunLight.intensity = m.sunLight;
+    this.nebula.material.uniforms.uA.value.copy(m.nebulaA);
+    this.nebula.material.uniforms.uB.value.copy(m.nebulaB);
+    this.nebula.material.uniforms.uIntensity.value = m.nebula;
+    this.stars.material.opacity = m.stars;
+
+    for (const v of this.bodies.values()) {
+      if (!v.orbit) continue;
+      const mine = v.data.id === this.focus;
+      const target = this.performing ? (mine ? m.orbitOpacity * 1.2 : m.orbitOpacity * 0.35) : (mine ? 0.42 : m.orbitOpacity);
+      v.orbit.material.opacity += (target - v.orbit.material.opacity) * Math.min(1, dt * 2);
+      v.orbit.material.color.copy(m.orbit);
+    }
+    (this.belt.material as THREE.PointsMaterial).opacity = this.performing ? 0.1 : 0.28;
+  }
+
   // ---------- 主循环 ----------
 
   update(dt: number) {
+    this.time += dt;
     const dDays = this.daysPerSecond * dt;
     this.date = new Date(this.date.getTime() + dDays * 86400_000);
 
     if (this.scaleT !== this.scaleTarget) {
-      // 相机距离随比例同步缩放：聚焦时跟天体半径，总览时跟海王星轨道
-      const before = this.focus ? this.bodies.get(this.focus)!.radius : this.overviewDistance();
+      const before = this.base();
       this.scaleT += (this.scaleTarget - this.scaleT) * Math.min(1, dt * 2.2);
       if (Math.abs(this.scaleT - this.scaleTarget) < 1e-3) this.scaleT = this.scaleTarget;
       this.applyScale();
-      const after = this.focus ? this.bodies.get(this.focus)!.radius : this.overviewDistance();
-      if (this.fly) this.fly.dist *= after / before;
-      else {
-        const off = this.camera.position.clone().sub(this.controls.target).multiplyScalar(after / before);
+      if (this.mode === 'free') {
+        const off = this.camera.position.clone().sub(this.controls.target).multiplyScalar(this.base() / before);
         this.camera.position.copy(this.controls.target).add(off);
       }
     }
 
     this.updatePositions();
 
-    // 自转：按真实周期，但限制最大角速度，避免高速时间流逝下的闪烁
     for (const v of this.bodies.values()) {
       const real = (dDays * 24 / v.data.rotationHours) * Math.PI * 2;
-      const cap = 0.5 * dt;
-      v.mesh.rotation.y += Math.max(-cap, Math.min(cap, real));
+      const cap = 0.25 * dt;
+      v.mesh.rotation.y += Math.max(-cap, Math.min(cap, real)) || 0.02 * dt * Math.sign(v.data.rotationHours);
       v.halo.scale.setScalar(v.radius * 3.2);
     }
+    this.sunGlow.scale.setScalar(this.bodies.get('sun')!.radius * 8);
 
-    const sun = this.bodies.get('sun')!;
-    this.sunGlow.scale.setScalar(sun.radius * 7);
-
-    // 标签：真实比例下更显眼，聚焦近景时隐藏远处标签以免遮挡
     for (const v of this.bodies.values()) {
+      const el = v.label.element as HTMLElement;
       const d = this.camera.position.distanceTo(v.group.position);
-      const near = this.focus === v.data.id && d < v.radius * 12;
-      (v.label.element as HTMLElement).classList.toggle('hidden', near);
-      (v.label.element as HTMLElement).classList.toggle('active', this.focus === v.data.id);
+      const near = this.focus === v.data.id && d < v.radius * 14;
+      el.classList.toggle('hidden', this.performing || near);
+      el.classList.toggle('active', this.focus === v.data.id);
     }
 
     this.updateCamera(dt);
     this.controls.minDistance = this.focus ? this.bodies.get(this.focus)!.radius * 1.3 : 0.002;
     this.controls.update();
+    this.applyMood(dt);
 
-    // 相机抖动只作用于本帧渲染，渲染后复位
     const jolt = new THREE.Vector3();
     if (this.shake > 0.001) {
       const s = this.shake * (this.focus ? this.bodies.get(this.focus)!.radius * 0.05 : 0.4);
       jolt.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
       this.shake *= Math.pow(0.02, dt);
     }
+    this.shiftNow += (this.frameShift - this.shiftNow) * Math.min(1, dt * 1.5);
+    const W = this.container.clientWidth, H = this.container.clientHeight;
+    if (Math.abs(this.shiftNow) > 1e-4) this.camera.setViewOffset(W, H, -this.shiftNow * W, 0, W, H);
+    else this.camera.clearViewOffset();
     this.camera.position.add(jolt);
     this.composer.render();
     this.labels.render(this.scene, this.camera);

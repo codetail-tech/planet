@@ -20,7 +20,8 @@ export interface SectionInfo {
   time: number;
   end: number;
   name: string;
-  caption: string;
+  caption: string;   // 演奏时浮现的诗句
+  note: string;      // 乐曲结构说明（注记中显示）
   bar: number;
   meter: number;
   bpm: number;
@@ -52,6 +53,7 @@ const toMidi = (p: Pitch) => (typeof p === 'number' ? p : N(p));
 export interface SectionOpts {
   name: string;
   caption: string;
+  note: string;
   bars: number;
   meter: number;
   bpm: number;
@@ -123,7 +125,7 @@ export class ScoreBuilder {
       }
     }
     const end = w.timeAt(opts.bars * opts.meter);
-    this.sections.push({ time: this.t, end, name: opts.name, caption: opts.caption, bar: this.bar, meter: opts.meter, bpm: opts.bpm });
+    this.sections.push({ time: this.t, end, name: opts.name, caption: opts.caption, note: opts.note, bar: this.bar, meter: opts.meter, bpm: opts.bpm });
     this.t = end;
     this.bar += opts.bars;
     return this;

@@ -1,7 +1,8 @@
 import './style.css';
-import { AU_KM, BODIES, BODY_MAP, EARTH_NOTE, MOVEMENT_ORDER, SUITE_FACTS, type BodyData, type BodyId } from './data/planets';
+import { AU_KM, BODY_MAP, HOLST_QUOTE, MOVEMENT_ORDER, SUITE_FACTS, type BodyId } from './data/planets';
 import { SolarSystem } from './scene/SolarSystem';
 import { MusicFX } from './scene/MusicFX';
+import { moodFor, OVERVIEW_SHOT, SHOTS } from './scene/mood';
 import { MusicEngine } from './audio/engine';
 import { getScore } from './audio/movements';
 import type { SectionInfo } from './audio/score';
@@ -13,236 +14,269 @@ const fx = new MusicFX(sys);
 const music = new MusicEngine();
 let playingId: BodyId | null = null;
 let selected: BodyId | null = null;
+let notesOpen = false;
 
 // ---------- 格式化 ----------
 const fmt = (n: number, d = 0) => {
-  // 避免四舍五入后出现 “-0.00”
-  if (Math.abs(n) < 0.5 * Math.pow(10, -d)) n = 0;
+  if (Math.abs(n) < 0.5 * Math.pow(10, -d)) n = 0; // 避免 “-0.00”
   return n.toLocaleString('zh-CN', { maximumFractionDigits: d, minimumFractionDigits: d });
 };
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const fmtPeriod = (days: number) => (days > 730 ? `${fmt(days / 365.25, 2)} 年` : `${fmt(days, 2)} 天`);
+const fmtPeriod = (days: number) => (days > 730 ? `${fmt(days / 365.25, 2)} 年` : `${fmt(days, 1)} 天`);
 const fmtRotation = (h: number) => {
   const a = Math.abs(h);
-  const s = a > 72 ? `${fmt(a / 24, 1)} 天` : `${fmt(a, 2)} 小时`;
+  const s = a > 72 ? `${fmt(a / 24, 1)} 天` : `${fmt(a, 1)} 小时`;
   return h < 0 ? `${s}（逆行）` : s;
 };
-const fmtDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-let toastTimer = 0;
-function toast(msg: string, ms = 4200) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
-}
+const fmtDate = (d: Date) => `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`;
 
 // ---------- 开场 ----------
-$('#intro-facts').innerHTML = SUITE_FACTS.map((f) => `<li>${f}</li>`).join('');
+$('#quote').innerHTML = `
+  <div class="en">“${HOLST_QUOTE.en}”</div>
+  <div class="zh">${HOLST_QUOTE.zh}</div>
+  <div class="by">— GUSTAV HOLST</div>`;
 $('#enter').addEventListener('click', () => {
   music.ctx.resume();
+  document.body.classList.remove('intro');
   $('#intro').classList.add('leaving');
-  setTimeout(() => $('#intro').remove(), 1000);
+  setTimeout(() => $('#intro').remove(), 2500);
+  // 开场镜头：从远处缓缓降入太阳系
+  sys.camera.position.set(600, 2600, 4200);
+  sys.setShot(OVERVIEW_SHOT, 120, 9);
 });
 
-// ---------- 顶栏 ----------
-const SPEEDS: [number, string][] = [[0, '暂停'], [1, '1 天/秒'], [7, '1 周/秒'], [30, '1 月/秒'], [365, '1 年/秒']];
-$('#speeds').innerHTML = SPEEDS.map(([v, l]) => `<button data-v="${v}" class="${v === 1 ? 'on' : ''}">${l}</button>`).join('');
-sys.daysPerSecond = 1;
-$('#speeds').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest('button');
-  if (!b) return;
-  sys.daysPerSecond = Number(b.dataset.v);
-  $('#speeds').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-});
-$('#today').addEventListener('click', () => { sys.date = new Date(); });
-
-$('#scale').addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest('button');
-  if (!b) return;
-  const real = b.dataset.scale === 'real';
-  sys.setRealScale(real);
-  $('#scale').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-  toast(real
-    ? '真实比例：距离与大小使用同一比例（1 AU = 60 单位）。行星小到几乎看不见，只能靠标签找到它们。'
-    : '可视比例：距离和半径经过压缩，方便同屏观察。行星的方位仍按真实轨道计算。');
-});
-$('#overview').addEventListener('click', () => select(null));
-
-// ---------- 乐章列表 ----------
-function renderSuite() {
-  $('#movements').innerHTML = MOVEMENT_ORDER.map((id) => {
+// ---------- 节目单 ----------
+function renderProgramme() {
+  $('#programme').innerHTML = MOVEMENT_ORDER.map((id) => {
     const b = BODY_MAP[id], m = b.movement!;
-    const badge = playingId === id && music.isPlaying ? '<span class="badge playing">播放中</span>'
-      : m.ready ? '<span class="badge ready">可聆听</span>' : '<span class="badge">待创作</span>';
-    return `<li class="mv ${selected === id ? 'active' : ''}" data-id="${id}">
-      <span class="num">${m.number}</span>
-      <span class="t">${b.nameZh}<small>${m.titleEn.split(',')[1].trim()}</small></span>${badge}</li>`;
-  }).join('');
-  $('#others').innerHTML = (['sun', 'earth'] as BodyId[]).map((id) => {
-    const b = BODY_MAP[id];
-    return `<li class="mv ${selected === id ? 'active' : ''}" data-id="${id}">
-      <span class="swatch" style="background:${b.color}"></span>
-      <span class="t">${b.nameZh}<small>${id === 'earth' ? '聆听者的位置' : 'Sun'}</small></span><span></span></li>`;
+    const cls = [selected === id ? 'active' : '', m.ready ? '' : 'unwritten'].join(' ');
+    return `<button class="pg ${cls}" data-id="${id}" title="${m.titleEn}">
+      <div class="n">${m.number}</div><div class="e">${b.nameEn}</div><div class="z">${m.titleZh.split('，')[1]}</div></button>`;
   }).join('');
 }
-for (const sel of ['#movements', '#others']) {
-  $(sel).addEventListener('click', (e) => {
-    const li = (e.target as HTMLElement).closest<HTMLElement>('.mv');
-    if (li) select(li.dataset.id as BodyId);
-  });
-}
+$('#programme').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('.pg');
+  if (b) select(b.dataset.id as BodyId);
+});
 
-// ---------- 信息面板 ----------
-function renderPanel() {
-  const p = $('#panel');
-  if (!selected) { p.classList.add('hidden'); return; }
-  const b: BodyData = BODY_MAP[selected];
-  const v = sys.bodies.get(selected)!;
-  const rows: [string, string][] = [
-    ['平均半径', `${fmt(b.radiusKm, 1)} km`],
-    ['质量', `${fmt(b.massE24kg, 3)} × 10²⁴ kg`],
-    ['表面重力', `${fmt(b.gravity, 1)} m/s²`],
-    ['自转周期', fmtRotation(b.rotationHours)],
-    ['自转轴倾角', `${fmt(b.axialTilt, 2)}°`],
-    ['平均温度', `${fmt(b.meanTempC)} °C`],
-  ];
-  if (b.elements && b.periodDays) {
-    rows.unshift(
-      ['半长轴', `${fmt(b.elements[0], 3)} AU`],
-      ['当前距日', `<span id="live-dist">${fmt(v.distAU, 3)} AU</span>`],
-      ['光行时', `<span id="live-light">${fmt((v.distAU * AU_KM) / 299_792.458 / 60, 1)} 分钟</span>`],
-      ['轨道偏心率', fmt(b.elements[1], 4)],
-      ['轨道倾角', `${fmt(b.elements[2], 2)}°`],
-      ['公转周期', fmtPeriod(b.periodDays)],
-    );
-    rows.push(['已知卫星', `${b.moons}`]);
+// ---------- 题卡 ----------
+function renderCard() {
+  const card = $('#card');
+  sys.frameShift = selected && !music.isPlaying ? 0.14 : 0;
+  if (!selected || music.isPlaying) { card.classList.add('hidden'); return; }
+  const b = BODY_MAP[selected], m = b.movement;
+  if (m) {
+    const score = m.ready ? getScore(b.id) : null;
+    card.innerHTML = `
+      <div class="c-num">${m.number}</div>
+      <div class="c-title">${m.titleEn}</div>
+      <div class="c-zh">${m.titleZh}</div>
+      <div class="c-rule"></div>
+      <div class="c-epi">${m.epigraph}</div>
+      <div class="c-meta">${m.tempo} · ${m.meter} · ${m.year}</div>
+      ${score
+        ? `<button class="c-listen" id="listen"><span class="ring"></span>${playingId === b.id ? '继 续' : '聆 听'}</button>
+           <div class="c-foot">合成改编 · 约 ${Math.round(score.duration / 60)} 分钟</div>`
+        : `<div class="c-pending">此 乐 章 尚 在 谱 写</div>`}`;
+  } else {
+    card.innerHTML = `
+      <div class="c-title">${b.nameEn}</div>
+      <div class="c-zh">${b.nameZh}</div>
+      <div class="c-rule"></div>
+      <div class="c-epi">${b.line ?? ''}</div>`;
   }
-  const m = b.movement;
-  const mvHtml = m ? `
-    <div class="mv-card">
-      <div class="mv-num">第 ${m.number} 乐章 · ${m.year}</div>
-      <div class="mv-en">${m.titleEn}</div>
-      <div class="mv-zh">${m.titleZh}</div>
-      <div class="tags"><span>${m.tempo}</span><span>${m.meter} 拍</span></div>
-      <p>${m.summary}</p>
-      <ul class="facts">${m.facts.map((f) => `<li>${f}</li>`).join('')}</ul>
-      <div style="margin-top:12px">
-        ${m.ready
-          ? `<button class="primary" id="listen">${playingId === b.id && music.isPlaying ? '❚❚ 暂停' : '▶ 聆听合成版'}</button>
-             <div class="note">根据原作的结构和特征改编的合成浓缩版，并非逐音转录。</div>`
-          : `<button class="primary" disabled>后续版本加入</button>`}
-      </div>
-    </div>` : '';
-  const earthHtml = b.id === 'earth' ? `<div class="mv-card"><div class="mv-num">你在这里</div><p>${EARTH_NOTE}</p></div>` : '';
-
-  p.innerHTML = `
-    <h2>${b.nameZh}<small>${b.nameEn}</small></h2>
-    ${mvHtml}${earthHtml}
-    <h3>物理与轨道数据</h3>
-    <dl class="data">${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>
-    <h3>你知道吗</h3>
-    <ul class="facts">${b.facts.map((f) => `<li>${f}</li>`).join('')}</ul>
-    <div class="note">数据来源：NASA Planetary Fact Sheet；位置由 JPL 近似轨道根数计算。${b.moons > 10 ? '卫星数量随新发现持续增加。' : ''}</div>`;
-  p.classList.remove('hidden');
-  p.querySelector('#listen')?.addEventListener('click', () => listen(b.id));
+  // 重新触发入场动画
+  card.classList.add('hidden');
+  void card.offsetWidth;
+  card.classList.remove('hidden');
+  card.querySelector('#listen')?.addEventListener('click', () => listen(b.id));
 }
 
+// ---------- 注记 ----------
+const SPEEDS: [number, string][] = [[0, '静止'], [0.6, '缓'], [7, '一周/秒'], [60, '两月/秒'], [365, '一年/秒']];
+
+function renderNotes() {
+  const n = $('#notes');
+  $('#notes-btn').classList.toggle('on', notesOpen);
+  document.body.classList.toggle('notes-open', notesOpen);
+  if (!notesOpen) { n.classList.add('hidden'); return; }
+  const ephemeris = `
+    <h3>星 历</h3>
+    <div class="ctl"><span>日期</span><span id="n-date">${fmtDate(sys.date)}</span></div>
+    <div class="ctl"><span>时间</span><span class="opts" data-ctl="speed">${SPEEDS.map(([v, l]) =>
+      `<button data-v="${v}" class="${sys.daysPerSecond === v ? 'on' : ''}">${l}</button>`).join('')}</span></div>
+    <div class="ctl"><span>比例</span><span class="opts" data-ctl="scale">
+      <button data-v="vis" class="${sys.isRealScale ? '' : 'on'}">写意</button>
+      <button data-v="real" class="${sys.isRealScale ? 'on' : ''}">真实</button></span></div>
+    <div class="ctl"><span></span><span class="opts" data-ctl="today"><button>回到今天</button></span></div>`;
+
+  if (!selected) {
+    n.innerHTML = `<h2>The Planets<small>行星组曲</small></h2>
+      <h3>关 于</h3><ul>${SUITE_FACTS.map((f) => `<li>${f}</li>`).join('')}</ul>${ephemeris}
+      <div class="src">行星方位按 JPL 近似轨道根数计算，“写意”比例压缩了距离与大小。</div>`;
+  } else {
+    const b = BODY_MAP[selected], v = sys.bodies.get(selected)!;
+    const rows: [string, string][] = [];
+    if (b.elements && b.periodDays) {
+      rows.push(['距日', `<span id="n-dist">${fmt(v.distAU, 3)} AU</span>`]);
+      rows.push(['光行时', `<span id="n-light">${fmt((v.distAU * AU_KM) / 299_792.458 / 60, 1)} 分钟</span>`]);
+      rows.push(['一年', fmtPeriod(b.periodDays)]);
+    }
+    rows.push(['一日', fmtRotation(b.rotationHours)], ['半径', `${fmt(b.radiusKm)} km`], ['平均温度', `${fmt(b.meanTempC)} °C`]);
+    if (b.id !== 'sun') rows.push(['卫星', `${b.moons}`]);
+    const score = b.movement?.ready ? getScore(b.id) : null;
+    const structure = score ? `<h3>乐 章 结 构</h3><ul>${score.sections.map((s) =>
+      `<li class="sec"><b>${s.name}</b>${s.note}</li>`).join('')}</ul>
+      <div class="src">合成改编版，依据原作的结构与特征写成，并非逐音转录。</div>` : '';
+    const mvFacts = b.movement ? `<h3>乐 曲</h3><ul><li>${b.movement.summary}</li>${b.movement.facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : '';
+    n.innerHTML = `<h2>${b.nameEn}<small>${b.nameZh}</small></h2>
+      ${mvFacts}${structure}
+      <h3>星 体</h3><dl>${rows.map(([k, val]) => `<dt>${k}</dt><dd>${val}</dd>`).join('')}</dl>
+      <ul style="margin-top:16px">${b.facts.map((f) => `<li>${f}</li>`).join('')}</ul>
+      ${ephemeris}
+      <div class="src">数据：NASA Planetary Fact Sheet；方位：JPL 近似轨道根数（1800–2050 年有效）。</div>`;
+  }
+  n.classList.remove('hidden');
+}
+
+$('#notes').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button');
+  const ctl = btn?.closest<HTMLElement>('[data-ctl]')?.dataset.ctl;
+  if (!btn || !ctl) return;
+  if (ctl === 'speed') sys.daysPerSecond = Number(btn.dataset.v);
+  if (ctl === 'scale') sys.setRealScale(btn.dataset.v === 'real');
+  if (ctl === 'today') sys.date = new Date();
+  renderNotes();
+});
+function toggleNotes(open = !notesOpen) { notesOpen = open; renderNotes(); }
+$('#notes-btn').addEventListener('click', () => toggleNotes());
+
+// ---------- 选择 ----------
 function select(id: BodyId | null) {
+  if (playingId && id !== playingId) closePerformance();
   selected = id;
   sys.focusOn(id);
-  renderSuite();
-  renderPanel();
+  sys.setMood(moodFor(playingId ?? id));
+  if (!playingId) fx.attach(id && BODY_MAP[id].movement?.ready ? id : null);
+  renderProgramme();
+  renderCard();
+  renderNotes();
 }
 sys.setPickHandler((id) => select(id));
 
-// ---------- 播放 ----------
+// ---------- 演奏 ----------
 function listen(id: BodyId) {
-  if (playingId === id) {
-    music.toggle();
-  } else {
-    const score = getScore(id);
-    if (!score) return;
-    music.load(score);
-    playingId = id;
-    fx.attach(id);
-    setupPlayer(id);
-    music.play(0);
-  }
-  if (selected !== id) select(id);
-  setTimeout(refreshPlayState, 30);
+  if (playingId === id) { music.play(); return; }
+  const score = getScore(id);
+  if (!score) return;
+  music.load(score);
+  playingId = id;
+  fx.attach(id);
+  sys.setMood(moodFor(id));
+  setupPlayer(id);
+  music.play(0);
+  wake();
 }
 
-function refreshPlayState() {
-  $('#p-play').textContent = music.isPlaying ? '❚❚' : '▶';
-  renderSuite();
-  const btn = document.querySelector<HTMLButtonElement>('#listen');
-  if (btn) btn.textContent = playingId === selected && music.isPlaying ? '❚❚ 暂停' : '▶ 聆听合成版';
-}
-
-let rhythm: number[] = [];
-let barStart = 0;
-let barBpm = 120;
-
-function setupPlayer(id: BodyId) {
-  const score = music.current!;
-  const b = BODY_MAP[id];
-  $('#player').classList.remove('hidden');
-  $('#p-name').textContent = `${b.movement!.number}. ${b.movement!.titleEn}`;
-  $('#p-dur').textContent = fmtTime(score.duration);
-  $('#p-sections').innerHTML = score.sections.map((s, i) =>
-    `<div data-i="${i}" title="${s.name}" style="left:${(s.time / score.duration) * 100}%;width:${((s.end - s.time) / score.duration) * 100}%"></div>`).join('');
-  rhythm = score.rhythmHint ?? [];
-  $('#p-rhythm').innerHTML = rhythm.map((d) => `<span style="width:${d * 18}px"></span>`).join('');
-  $('#p-rhythm').title = rhythm.length ? '固定节奏型：三连音 + 四分 + 四分 + 两个八分 + 四分' : '';
-  onSection(null);
-}
-
-function onSection(s: SectionInfo | null) {
-  const score = music.current;
-  $('#p-section').textContent = s ? s.name : '';
-  $('#p-caption').textContent = s ? s.caption : (score ? '点击播放，或在进度条上选择段落。' : '');
-  if (s) {
-    $('#p-beats').innerHTML = Array.from({ length: s.meter }, (_, i) => `<span class="${i === 0 ? 'down' : ''}">${i + 1}</span>`).join('');
-    barBpm = s.bpm;
-  }
-  $('#p-sections').querySelectorAll('div').forEach((d, i) => d.classList.toggle('cur', !!s && score?.sections[i] === s));
-}
-
-music.onSection(onSection);
-music.onNote((n) => fx.onNote(n));
-music.onBeat((b) => {
-  $('#p-bar').textContent = `第 ${b.bar} 小节`;
-  $('#p-beats').querySelectorAll('span').forEach((el, i) => el.classList.toggle('on', i === b.beat - 1));
-  if (b.beat === 1) barStart = b.time;
-});
-music.onEnd(() => refreshPlayState());
-
-$('#p-play').addEventListener('click', () => { music.toggle(); setTimeout(refreshPlayState, 30); });
-$('#p-close').addEventListener('click', () => {
+function closePerformance() {
   music.stop();
   fx.detach();
   playingId = null;
+  document.body.classList.remove('has-player');
   $('#player').classList.add('hidden');
-  refreshPlayState();
+  hideIntertitle();
+}
+
+function setupPlayer(id: BodyId) {
+  const score = music.current!;
+  document.body.classList.add('has-player');
+  $('#player').classList.remove('hidden');
+  $('#p-name').textContent = BODY_MAP[id].movement!.titleEn;
+  $('#p-ticks').innerHTML = score.sections.map((s) =>
+    `<span style="left:${(s.time / score.duration) * 100}%" data-name="${s.name}"></span>`).join('');
+}
+
+let itTimer = 0;
+function showIntertitle(name: string, line: string, hold = 7000) {
+  const it = $('#intertitle');
+  it.classList.remove('show');
+  clearTimeout(itTimer);
+  itTimer = window.setTimeout(() => {
+    it.querySelector('.it-name')!.textContent = name;
+    it.querySelector('.it-line')!.textContent = line;
+    it.classList.add('show');
+    itTimer = window.setTimeout(() => it.classList.remove('show'), hold);
+  }, 700);
+}
+function hideIntertitle() { clearTimeout(itTimer); $('#intertitle').classList.remove('show'); }
+
+music.onSection((s: SectionInfo | null) => {
+  $('#p-section').textContent = s ? s.name : '';
+  if (!s || !playingId) return;
+  const score = music.current!;
+  const idx = score.sections.indexOf(s);
+  $('#beats').innerHTML = Array.from({ length: s.meter }, (_, i) => `<span class="${i === 0 ? 'down' : ''}"></span>`).join('');
+  if (music.isPlaying) {
+    showIntertitle(s.name, s.caption);
+    const shot = SHOTS[playingId]?.[idx];
+    if (shot && selected === playingId) sys.setShot(shot, s.end - s.time, idx === 0 ? 5 : 3.5);
+  }
 });
-$<HTMLInputElement>('#p-volume').addEventListener('input', (e) => music.setVolume(Number((e.target as HTMLInputElement).value)));
+music.onNote((n) => fx.onNote(n));
+music.onBeat((b) => {
+  $('#beats').querySelectorAll('span').forEach((el, i) => el.classList.toggle('on', i === b.beat - 1));
+});
+music.onEnd(() => {
+  // 曲终：留一段寂静，再回到题卡
+  setTimeout(() => {
+    if (music.isPlaying) return;
+    showIntertitle('', 'Fine', 4000);
+    sys.focusOn(selected);
+    renderCard();
+  }, 1500);
+});
+
+$('#p-play').addEventListener('click', () => { music.toggle(); });
+$('#p-close').addEventListener('click', () => { closePerformance(); sys.focusOn(selected); fx.attach(selected); renderCard(); });
 $('#p-progress').addEventListener('click', (e) => {
   const r = $('#p-progress').getBoundingClientRect();
   const sec = ((e.clientX - r.left) / r.width) * music.duration;
   const s = music.current?.sections.find((x) => sec >= x.time && sec < x.end);
-  // 点击段落时从段首开始，便于按段落聆听
   music.seek(s && sec - s.time < 4 ? s.time : sec);
 });
 
+// ---------- 演奏中鼠标静止则隐去界面 ----------
+let wakeTimer = 0;
+function wake() {
+  document.body.classList.add('awake');
+  clearTimeout(wakeTimer);
+  wakeTimer = window.setTimeout(() => document.body.classList.remove('awake'), 2600);
+}
+window.addEventListener('pointermove', wake);
+
+let wasPlaying = false;
+function syncPlayState() {
+  const p = music.isPlaying;
+  if (p === wasPlaying) return;
+  wasPlaying = p;
+  document.body.classList.toggle('performing', p);
+  sys.performing = p;
+  $('#p-play').classList.toggle('playing', p);
+  if (p) toggleNotes(false);
+  hideIntertitle();
+  renderCard();
+}
+
 // ---------- 键盘 ----------
 window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'Space') {
     e.preventDefault();
-    if (music.current) { music.toggle(); setTimeout(refreshPlayState, 30); }
-  } else if (e.key === 'Escape') select(null);
+    if (music.current) music.toggle();
+    else if (selected && BODY_MAP[selected].movement?.ready) listen(selected);
+  } else if (e.key === 'Escape') {
+    if (notesOpen) toggleNotes(false);
+    else select(null);
+  } else if (e.key === 'n' || e.key === 'N') toggleNotes();
   else if (/^[1-7]$/.test(e.key)) select(MOVEMENT_ORDER[Number(e.key) - 1]);
 });
 
@@ -254,49 +288,33 @@ function frame(now: number) {
   last = now;
 
   music.update();
+  syncPlayState();
   fx.update(dt, music.isPlaying ? music.level(0, 0.35) : 0, music.isPlaying);
   sys.update(dt);
 
-  // 播放器
   if (music.current) {
     const pos = music.position;
     $('#p-time').textContent = fmtTime(pos);
-    $('#p-head').style.left = `${(pos / music.duration) * 100}%`;
-    if (rhythm.length && music.isPlaying) {
-      const beatPos = (pos - barStart) / (60 / barBpm);
-      let acc = 0, idx = -1;
-      for (let i = 0; i < rhythm.length; i++) {
-        if (beatPos >= acc && beatPos < acc + rhythm[i]) { idx = i; break; }
-        acc += rhythm[i];
-      }
-      $('#p-rhythm').querySelectorAll('span').forEach((el, i) => el.classList.toggle('on', i === idx));
-    }
+    $('#p-fill').style.width = `${(pos / music.duration) * 100}%`;
   }
 
-  // 日期与实时数据（每 0.1 秒刷新一次）
   uiTick += dt;
-  if (uiTick > 0.1) {
+  if (uiTick > 0.25 && notesOpen) {
     uiTick = 0;
-    const d = $('#date');
-    d.textContent = fmtDate(sys.date);
-    const y = sys.date.getFullYear();
-    const out = y < 1800 || y > 2050;
-    d.classList.toggle('warn', out);
-    d.title = out ? '超出 JPL 近似轨道根数的有效范围（1800–2050 年），位置精度下降' : '';
+    const d = document.getElementById('n-date');
+    if (d) d.textContent = fmtDate(sys.date);
     if (selected) {
       const v = sys.bodies.get(selected)!;
-      const ld = document.getElementById('live-dist');
-      const ll = document.getElementById('live-light');
-      if (ld) ld.textContent = `${fmt(v.distAU, 3)} AU`;
-      if (ll) ll.textContent = `${fmt((v.distAU * AU_KM) / 299_792.458 / 60, 1)} 分钟`;
+      const nd = document.getElementById('n-dist'), nl = document.getElementById('n-light');
+      if (nd) nd.textContent = `${fmt(v.distAU, 3)} AU`;
+      if (nl) nl.textContent = `${fmt((v.distAU * AU_KM) / 299_792.458 / 60, 1)} 分钟`;
     }
   }
-
   requestAnimationFrame(frame);
 }
 
-renderSuite();
+renderProgramme();
 requestAnimationFrame(frame);
 
-// 调试用：在开发者工具中访问
-Object.assign(window, { sys, music, BODIES });
+// 调试用
+Object.assign(window, { sys, music });

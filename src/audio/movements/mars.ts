@@ -28,8 +28,8 @@ const up = (seq: [Pitch | null, number][], semis: number) =>
 export function buildMars() {
   return new ScoreBuilder('Mars, the Bringer of War', MARS_RHYTHM.map(([, d]) => d))
     .section({
-      name: '开场 · 固定音型', bars: 12, meter: 5, bpm: BPM,
-      caption: '弦乐以弓杆击弦（col legno），与竖琴、定音鼓一起在 G 音上奏出 5/4 拍固定音型。巴松与圆号吹出缓慢的半音主题。',
+      name: '行进', caption: '远方，有什么正在逼近。', bars: 12, meter: 5, bpm: BPM,
+      note: '弦乐以弓杆击弦（col legno），与竖琴、定音鼓一起在 G 音上奏出 5/4 拍固定音型。巴松与圆号吹出缓慢的半音主题。',
     }, (s) => {
       for (let b = 0; b < s.bars; b++) {
         const v = s.ramp(b, 0.3, 0.62);
@@ -41,8 +41,8 @@ export function buildMars() {
       s.line(3, 0, 'horn', THEME1, (i) => 0.35 + i * 0.03);
     })
     .section({
-      name: '逼近 · 不协和的铜管', bars: 10, meter: 5, bpm: BPM,
-      caption: '铜管和弦在持续的 G 音之上半音移动，与低音形成刺耳的冲突。两个不相干的调性同时出现，被称为复调性（bitonality）。',
+      name: '逼近', caption: '铜管刺破天空，脚步不再停下。', bars: 10, meter: 5, bpm: BPM,
+      note: '铜管和弦在持续的 G 音之上半音移动，与低音形成刺耳的冲突。两个不相干的调性同时出现，被称为复调性（bitonality）。',
     }, (s) => {
       const chords: Pitch[][] = [
         ['Db4', 'F4', 'Ab4'], ['C4', 'E4', 'G4'], ['B3', 'D#4', 'F#4'], ['Bb3', 'D4', 'F4'], ['Db4', 'F4', 'Ab4'],
@@ -59,8 +59,8 @@ export function buildMars() {
       }
     })
     .section({
-      name: '第一次高潮', bars: 6, meter: 5, bpm: BPM,
-      caption: '整个乐队用同一个 5/4 节奏型齐奏，小军鼓和大鼓加入，形成全曲第一次高潮。',
+      name: '冲突', caption: '它来了。', bars: 6, meter: 5, bpm: BPM,
+      note: '整个乐队用同一个 5/4 节奏型齐奏，小军鼓和大鼓加入，形成全曲第一次高潮。',
     }, (s) => {
       const chords: Pitch[][] = [
         ['Db4', 'F4', 'Ab4', 'Db5'], ['Db4', 'F4', 'Ab4', 'Db5'], ['D4', 'F#4', 'A4', 'D5'],
@@ -82,8 +82,8 @@ export function buildMars() {
       s.note(5, 0, 4.6, 'timpani', 'C2', 1);
     })
     .section({
-      name: '中段 · 次中音大号', bars: 15, meter: 5, bpm: BPM,
-      caption: '音乐突然收敛。次中音大号（tenor tuba）奏出新的主题，小号以三连音号角作答，像远方的军号。',
+      name: '号角', caption: '号声在废墟上空回荡。', bars: 15, meter: 5, bpm: BPM,
+      note: '音乐突然收敛。次中音大号（tenor tuba）奏出新的主题，小号以三连音号角作答，像远方的军号。',
     }, (s) => {
       for (let b = 0; b < s.bars; b++) {
         ostinato(s, b, 'timpani', 'G2', s.ramp(b, 0.25, 0.55), 0.9);
@@ -104,8 +104,8 @@ export function buildMars() {
       s.line(13, 0, 'trumpet', up(fanfare, 5), 0.75, 'fanfare');
     })
     .section({
-      name: '再现', bars: 10, meter: 5, bpm: BPM,
-      caption: '固定音型回归，开头的半音主题由铜管以八度齐奏全力奏出。',
+      name: '再临', caption: '行军重新开始，更近，更重。', bars: 10, meter: 5, bpm: BPM,
+      note: '固定音型回归，开头的半音主题由铜管以八度齐奏全力奏出。',
     }, (s) => {
       for (let b = 0; b < s.bars; b++) {
         const v = s.ramp(b, 0.7, 0.95);
@@ -122,8 +122,8 @@ export function buildMars() {
       s.note(8, 0, 9.6, 'brass', ['Db4', 'F4', 'Ab4'], 0.9);
     })
     .section({
-      name: '终章 · 重击', bars: 10, meter: 5, bpm: BPM, bpmEnd: 128,
-      caption: '不协和的巨大和弦反复重击，节奏被打碎。经过一次停顿，整个乐队落在 C 音上结束。',
+      name: '毁灭', caption: '一切被击碎。然后，寂静。', bars: 10, meter: 5, bpm: BPM, bpmEnd: 128,
+      note: '不协和的巨大和弦反复重击，节奏被打碎。经过一次停顿，整个乐队落在 C 音上结束。',
     }, (s) => {
       const clash1: Pitch[] = ['Db3', 'Ab3', 'Db4', 'F4', 'Ab4'];
       const clash2: Pitch[] = ['C3', 'G3', 'C4', 'Db4', 'Eb4', 'G4'];

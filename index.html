@@ -6,73 +6,53 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>The Planets</title>
   </head>
-  <body>
+  <body class="intro">
     <div id="stage"></div>
+    <div id="dragbar"></div>
 
-    <header id="topbar">
-      <div class="brand">
-        <span class="brand-title">The Planets</span>
-        <span class="brand-sub">Holst · 行星组曲 Op. 32</span>
-      </div>
-      <div class="time-ctl no-drag">
-        <span id="date" class="date"></span>
-        <div class="seg" id="speeds"></div>
-        <button id="today" class="ghost">今天</button>
-      </div>
-      <div class="view-ctl no-drag">
-        <div class="seg" id="scale">
-          <button data-scale="vis" class="on">可视比例</button>
-          <button data-scale="real">真实比例</button>
-        </div>
-        <button id="overview" class="ghost">总览</button>
-      </div>
+    <!-- 左上角题名 -->
+    <header id="masthead" class="fade-ui">
+      <div class="m-title">The Planets</div>
+      <div class="m-sub">Suite for Large Orchestra · Op. 32</div>
     </header>
 
-    <nav id="suite" class="glass">
-      <div class="suite-head">七个乐章</div>
-      <ol id="movements"></ol>
-      <div class="suite-head">其他天体</div>
-      <ul id="others"></ul>
-    </nav>
+    <button id="notes-btn" class="fade-ui" title="注记（N）">注记</button>
 
-    <aside id="panel" class="glass hidden"></aside>
+    <!-- 乐章题卡 -->
+    <section id="card" class="hidden"></section>
 
-    <footer id="player" class="glass hidden">
-      <div class="p-row">
-        <button id="p-play" class="round" title="播放 / 暂停（空格）">▶</button>
-        <div class="p-title">
-          <div id="p-name"></div>
-          <div id="p-section"></div>
-        </div>
-        <div class="p-meter">
-          <div id="p-bar"></div>
-          <div id="p-beats"></div>
-          <div id="p-rhythm"></div>
-        </div>
-        <div class="p-vol">
-          <span>音量</span>
-          <input id="p-volume" type="range" min="0" max="1" step="0.01" value="0.8" />
-        </div>
-        <button id="p-close" class="ghost" title="关闭">✕</button>
-      </div>
-      <div id="p-caption"></div>
-      <div class="p-progress-row">
-        <span id="p-time">0:00</span>
-        <div id="p-progress"><div id="p-sections"></div><div id="p-head"></div></div>
-        <span id="p-dur">0:00</span>
-      </div>
+    <!-- 演奏时的字幕 -->
+    <div id="intertitle">
+      <div class="it-name"></div>
+      <div class="it-line"></div>
+    </div>
+
+    <!-- 节拍 -->
+    <div id="beats"></div>
+
+    <!-- 节目单 -->
+    <nav id="programme" class="fade-ui"></nav>
+
+    <!-- 演奏控制 -->
+    <footer id="player" class="hidden">
+      <button id="p-play" title="播放 / 暂停（空格）"></button>
+      <div id="p-meta"><span id="p-name"></span><span id="p-section"></span></div>
+      <div id="p-progress"><div id="p-track"></div><div id="p-fill"></div><div id="p-ticks"></div></div>
+      <span id="p-time">0:00</span>
+      <button id="p-close" title="结束">结束</button>
     </footer>
 
-    <div id="toast"></div>
+    <!-- 注记抽屉：数据与乐曲结构 -->
+    <aside id="notes" class="hidden"></aside>
 
     <div id="intro">
       <div class="intro-card">
-        <div class="intro-kicker">Gustav Holst · 1914–1916</div>
+        <div class="intro-kicker">Gustav Holst</div>
         <h1>The Planets</h1>
-        <p class="intro-lead">七个乐章，七颗行星。在真实的太阳系中聆听 Holst 的《行星组曲》。</p>
-        <ul id="intro-facts"></ul>
-        <button id="enter" class="primary">进入太阳系</button>
-        <p class="intro-hint">拖拽旋转 · 滚轮缩放 · 点击行星聆听 · 空格播放/暂停 · Esc 返回总览</p>
+        <div class="intro-sub">Suite for Large Orchestra · Op. 32 · 1914–1916</div>
+        <div class="rule"><span>✦</span></div>
+        <blockquote id="quote"></blockquote>
+        <button id="enter">开 始</button>
       </div>
     </div>
 
