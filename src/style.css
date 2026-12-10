@@ -115,11 +115,6 @@ body.intro .label { opacity: 0 !important; }
 .it-line { font-family: var(--zh); font-size: 26px; letter-spacing: 0.22em; color: rgba(236, 227, 208, 0.92); text-shadow: 0 0 24px rgba(0, 0, 0, 0.8); }
 
 /* ---------- 节拍 ---------- */
-#beats { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; gap: 14px; z-index: 5; opacity: 0; transition: opacity 1.5s; }
-body.performing #beats { opacity: 1; }
-#beats span { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); transition: background 0.1s, transform 0.1s, box-shadow 0.2s; }
-#beats span.on { background: var(--gold-hi); transform: scale(1.5); box-shadow: 0 0 10px var(--gold); }
-#beats span.down.on { background: #fff2d8; transform: scale(1.9); }
 
 /* ---------- 演奏控制 ---------- */
 #player {
@@ -160,6 +155,7 @@ body.performing #player { opacity: 0; }
 #notes li { font-family: var(--zh); font-size: 13px; line-height: 1.85; color: rgba(236, 227, 208, 0.78); margin-bottom: 10px; padding-left: 14px; position: relative; }
 #notes li::before { content: '·'; position: absolute; left: 0; color: var(--gold); }
 #notes .sec b { font-weight: 400; color: var(--gold-hi); letter-spacing: 0.2em; margin-right: 8px; }
+#notes .sec .t { font-family: var(--serif); font-style: italic; color: var(--faint); margin-right: 8px; font-size: 0.92em; }
 #notes .src { font-size: 11px; color: var(--faint); font-style: italic; margin-top: 26px; line-height: 1.6; }
 .ctl { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; font-family: var(--zh); font-size: 12px; color: var(--dim); letter-spacing: 0.1em; }
 .ctl .opts { display: flex; gap: 12px; }

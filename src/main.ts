@@ -3,15 +3,13 @@ import { AU_KM, BODY_MAP, HOLST_QUOTE, MOVEMENT_ORDER, SUITE_FACTS, type BodyId 
 import { SolarSystem } from './scene/SolarSystem';
 import { MusicFX } from './scene/MusicFX';
 import { moodFor, OVERVIEW_SHOT, SHOTS } from './scene/mood';
-import { MusicEngine } from './audio/engine';
-import { getScore } from './audio/movements';
-import type { SectionInfo } from './audio/score';
+import { getTrack, RECORDING_CREDIT, RecordingPlayer, type Section } from './audio/player';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 const sys = new SolarSystem($('#stage'));
 const fx = new MusicFX(sys);
-const music = new MusicEngine();
+const music = new RecordingPlayer();
 let playingId: BodyId | null = null;
 let selected: BodyId | null = null;
 let notesOpen = false;
@@ -36,7 +34,6 @@ $('#quote').innerHTML = `
   <div class="zh">${HOLST_QUOTE.zh}</div>
   <div class="by">— GUSTAV HOLST</div>`;
 $('#enter').addEventListener('click', () => {
-  music.ctx.resume();
   document.body.classList.remove('intro');
   $('#intro').classList.add('leaving');
   setTimeout(() => $('#intro').remove(), 2500);
@@ -66,7 +63,7 @@ function renderCard() {
   if (!selected || music.isPlaying) { card.classList.add('hidden'); return; }
   const b = BODY_MAP[selected], m = b.movement;
   if (m) {
-    const score = m.ready ? getScore(b.id) : null;
+    const track = m.ready ? getTrack(b.id) : null;
     card.innerHTML = `
       <div class="c-num">${m.number}</div>
       <div class="c-title">${m.titleEn}</div>
@@ -74,10 +71,10 @@ function renderCard() {
       <div class="c-rule"></div>
       <div class="c-epi">${m.epigraph}</div>
       <div class="c-meta">${m.tempo} · ${m.meter} · ${m.year}</div>
-      ${score
+      ${track
         ? `<button class="c-listen" id="listen"><span class="ring"></span>${playingId === b.id ? '继 续' : '聆 听'}</button>
-           <div class="c-foot">合成改编 · 约 ${Math.round(score.duration / 60)} 分钟</div>`
-        : `<div class="c-pending">此 乐 章 尚 在 谱 写</div>`}`;
+           <div class="c-foot">${RECORDING_CREDIT.short} · 约 ${Math.round(track.duration / 60)} 分钟</div>`
+        : `<div class="c-pending">此 乐 章 的 画 面 尚 在 绘 制</div>`}`;
   } else {
     card.innerHTML = `
       <div class="c-title">${b.nameEn}</div>
@@ -113,7 +110,8 @@ function renderNotes() {
   if (!selected) {
     n.innerHTML = `<h2>The Planets<small>行星组曲</small></h2>
       <h3>关 于</h3><ul>${SUITE_FACTS.map((f) => `<li>${f}</li>`).join('')}</ul>${ephemeris}
-      <div class="src">行星方位按 JPL 近似轨道根数计算，“写意”比例压缩了距离与大小。</div>`;
+      <div class="src">行星方位按 JPL 近似轨道根数计算，“写意”比例压缩了距离与大小。</div>
+      <div class="src">${RECORDING_CREDIT.full}</div>`;
   } else {
     const b = BODY_MAP[selected], v = sys.bodies.get(selected)!;
     const rows: [string, string][] = [];
@@ -124,10 +122,10 @@ function renderNotes() {
     }
     rows.push(['一日', fmtRotation(b.rotationHours)], ['半径', `${fmt(b.radiusKm)} km`], ['平均温度', `${fmt(b.meanTempC)} °C`]);
     if (b.id !== 'sun') rows.push(['卫星', `${b.moons}`]);
-    const score = b.movement?.ready ? getScore(b.id) : null;
-    const structure = score ? `<h3>乐 章 结 构</h3><ul>${score.sections.map((s) =>
-      `<li class="sec"><b>${s.name}</b>${s.note}</li>`).join('')}</ul>
-      <div class="src">合成改编版，依据原作的结构与特征写成，并非逐音转录。</div>` : '';
+    const track = b.movement?.ready ? getTrack(b.id) : null;
+    const structure = track ? `<h3>乐 章 结 构</h3><ul>${track.sections.map((s) =>
+      `<li class="sec"><b>${s.name}</b><span class="t">${fmtTime(s.time)}</span>${s.note}</li>`).join('')}</ul>
+      <div class="src">${RECORDING_CREDIT.full}${RECORDING_CREDIT.sections}</div>` : '';
     const mvFacts = b.movement ? `<h3>乐 曲</h3><ul><li>${b.movement.summary}</li>${b.movement.facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : '';
     n.innerHTML = `<h2>${b.nameEn}<small>${b.nameZh}</small></h2>
       ${mvFacts}${structure}
@@ -167,9 +165,9 @@ sys.setPickHandler((id) => select(id));
 // ---------- 演奏 ----------
 function listen(id: BodyId) {
   if (playingId === id) { music.play(); return; }
-  const score = getScore(id);
-  if (!score) return;
-  music.load(score);
+  const track = getTrack(id);
+  if (!track) return;
+  music.load(track);
   playingId = id;
   fx.attach(id);
   sys.setMood(moodFor(id));
@@ -188,12 +186,12 @@ function closePerformance() {
 }
 
 function setupPlayer(id: BodyId) {
-  const score = music.current!;
+  const track = music.current!;
   document.body.classList.add('has-player');
   $('#player').classList.remove('hidden');
   $('#p-name').textContent = BODY_MAP[id].movement!.titleEn;
-  $('#p-ticks').innerHTML = score.sections.map((s) =>
-    `<span style="left:${(s.time / score.duration) * 100}%" data-name="${s.name}"></span>`).join('');
+  $('#p-ticks').innerHTML = track.sections.map((s) =>
+    `<span style="left:${(s.time / track.duration) * 100}%" data-name="${s.name}"></span>`).join('');
 }
 
 let itTimer = 0;
@@ -210,22 +208,17 @@ function showIntertitle(name: string, line: string, hold = 7000) {
 }
 function hideIntertitle() { clearTimeout(itTimer); $('#intertitle').classList.remove('show'); }
 
-music.onSection((s: SectionInfo | null) => {
+music.onSection((s: Section | null) => {
   $('#p-section').textContent = s ? s.name : '';
   if (!s || !playingId) return;
-  const score = music.current!;
-  const idx = score.sections.indexOf(s);
-  $('#beats').innerHTML = Array.from({ length: s.meter }, (_, i) => `<span class="${i === 0 ? 'down' : ''}"></span>`).join('');
+  const idx = music.current!.sections.indexOf(s);
   if (music.isPlaying) {
     showIntertitle(s.name, s.caption);
     const shot = SHOTS[playingId]?.[idx];
     if (shot && selected === playingId) sys.setShot(shot, s.end - s.time, idx === 0 ? 5 : 3.5);
   }
 });
-music.onNote((n) => fx.onNote(n));
-music.onBeat((b) => {
-  $('#beats').querySelectorAll('span').forEach((el, i) => el.classList.toggle('on', i === b.beat - 1));
-});
+music.onCue((c) => fx.onCue(c, music.current!.sections.length));
 music.onEnd(() => {
   // 曲终：留一段寂静，再回到题卡
   setTimeout(() => {
@@ -284,12 +277,13 @@ window.addEventListener('keydown', (e) => {
 let last = performance.now();
 let uiTick = 0;
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  // 首帧的时间戳可能早于 last，负的 dt 会让各处的渐变反向
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
 
-  music.update();
+  music.update(dt);
   syncPlayState();
-  fx.update(dt, music.isPlaying ? music.level(0, 0.35) : 0, music.isPlaying);
+  fx.update(dt, music.isPlaying ? music.level() * 0.6 : 0, music.isPlaying);
   sys.update(dt);
 
   if (music.current) {

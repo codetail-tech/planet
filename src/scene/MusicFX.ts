@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BodyId } from '../data/planets';
-import type { NoteEvent } from '../audio/score';
+import type { Cue } from '../audio/player';
 import type { BodyView, SolarSystem } from './SolarSystem';
 import { glowTexture } from './textures';
 
@@ -10,9 +10,9 @@ const SPARK_N = 400;
 const MOTE_N = 700;
 
 /**
- * 把乐谱事件翻译成画面：
- * 火星 —— 固定音型让行星脉动，强拍和重击放出冲击波、闪红光、震动镜头，余烬从行星周围升起；
- * 金星 —— 竖琴与钢片琴洒出星光，旋律让光晕缓慢呼吸，金色尘埃在周围盘旋。
+ * 把录音中的起音与响度翻译成画面：
+ * 火星 —— 起音让行星脉动，响亮处的重音放出冲击波、闪红光、震动镜头，余烬从行星周围升起；
+ * 金星 —— 起音洒出星光，响度让光晕缓慢呼吸，金色尘埃在周围盘旋。
  */
 export class MusicFX {
   private target: BodyView | null = null;
@@ -80,10 +80,10 @@ export class MusicFX {
 
   // ---------- 事件 ----------
 
-  onNote(n: NoteEvent) {
+  onCue(c: Cue, sectionCount: number) {
     if (!this.target) return;
-    if (this.mode === 'mars') this.mars(n);
-    else if (this.mode === 'venus') this.venus(n);
+    if (this.mode === 'mars') this.mars(c, c.section === sectionCount - 1);
+    else if (this.mode === 'venus') this.venus(c);
   }
 
   private flash(hex: string, k: number) {
@@ -93,74 +93,55 @@ export class MusicFX {
     this.sys.flash.b = Math.max(this.sys.flash.b, c.b);
   }
 
-  private mars(n: NoteEvent) {
-    switch (n.tag) {
-      case 'down':
-        this.pulse = Math.max(this.pulse, 0.5 * n.vel);
-        if (n.inst === 'colLegno' || n.inst === 'brass') {
-          this.wave('#ff5a2a', 1.15, 2.2, 0.9, 0.22 * n.vel);
-          this.flash('#ff3010', 0.03 * n.vel);
-        }
-        break;
-      case 'ost':
-        if (n.inst === 'colLegno' || n.inst === 'brass') this.pulse = Math.max(this.pulse, 0.28 * n.vel);
-        break;
-      case 'chord':
-        this.glow = Math.max(this.glow, 0.9 * n.vel);
-        break;
-      case 'melody':
-        this.glow = Math.max(this.glow, 0.5 * n.vel);
-        break;
-      case 'fanfare':
-        this.burst(5, '#ffb070', 0.5);
-        break;
-      case 'hit':
-        this.wave('#ff3b1a', 1.1, 5, 1.6, 0.55 * n.vel);
-        this.flash('#ff2a0a', 0.12 * n.vel);
-        this.sys.shake = Math.max(this.sys.shake, 0.6 * n.vel);
-        break;
-      case 'blow':
-        if (n.inst === 'brass' && n.midi === 48) {
-          this.wave('#ff6a3a', 1.1, 4, 1.1, 0.7);
-          this.flash('#ff4a20', 0.22);
-          this.sys.shake = Math.max(this.sys.shake, 1);
-          this.pulse = 1;
-        }
-        break;
-      case 'final':
-        if (n.inst === 'brass' && n.midi === 36) {
-          for (let i = 0; i < 3; i++) this.wave('#ff4020', 1.1 + i * 0.3, 7 + i * 2, 3 + i, 0.9, true);
-          this.flash('#ff6a3a', 0.5);
-          this.sys.shake = 1.6;
-          this.burst(90, '#ff7040', 2.5);
-        }
-        break;
+  /**
+   * 火星：每个起音让行星脉动；较强的起音放出细冲击波；
+   * 响亮处的重音闪红光、震动镜头；终段的重击更猛烈，最后一记和弦三重冲击波。
+   */
+  private mars(c: Cue, finale: boolean) {
+    const s = c.strength, hot = s * c.loud;
+    this.pulse = Math.max(this.pulse, 0.25 + 0.45 * s * (0.4 + c.loud));
+    this.glow = Math.max(this.glow, c.loud * 0.9);
+    if (c.final) {
+      for (let i = 0; i < 3; i++) this.wave('#ff4020', 1.1 + i * 0.3, 7 + i * 2, 3 + i, 0.9, 0, true);
+      this.flash('#ff6a3a', 0.5);
+      this.sys.shake = 1.6;
+      this.burst(90, '#ff7040', 2.5);
+      return;
     }
+    if (finale && hot > 0.42) {
+      this.wave('#ff6a3a', 1.1, 4, 1.1, 0.7, 0.35);
+      this.flash('#ff4a20', 0.22);
+      this.sys.shake = Math.max(this.sys.shake, 1);
+      this.pulse = 1;
+    } else if (hot > 0.55) {
+      this.wave('#ff3b1a', 1.1, 5, 1.6, 0.5 * s, 0.6);
+      this.flash('#ff2a0a', 0.1 * s);
+      this.sys.shake = Math.max(this.sys.shake, 0.55 * s);
+    } else if (s > 0.35) {
+      this.wave('#ff5a2a', 1.15, 2.2, 0.9, 0.08 + 0.16 * s * c.loud, 0.22);
+      this.flash('#ff3010', 0.03 * s * c.loud);
+    }
+    if (c.band === 2 && s > 0.5 && c.loud > 0.5) this.burst(5, '#ffb070', 0.5);
   }
 
-  private venus(n: NoteEvent) {
-    switch (n.tag) {
-      case 'sparkle':
-        this.burst(n.inst === 'celesta' ? 3 : 1, n.inst === 'celesta' ? '#fff4d8' : '#ffd890', 0.3 + n.vel * 0.3);
-        break;
-      case 'shimmer':
-        this.glow = Math.max(this.glow, 0.5 + n.vel);
-        break;
-      case 'melody':
-        this.glow = Math.max(this.glow, 0.7 + n.vel * 0.6);
-        if (n.inst === 'horn') {
-          this.wave('#ffe6b0', 1.1, 2.0, 4, 0.05);
-          this.flash('#ffe0a8', 0.025);
-        }
-        break;
+  /** 金星：起音洒出星光，响度让光晕缓慢呼吸，较突出的乐句起点放出一圈柔和的光 */
+  private venus(c: Cue) {
+    const s = c.strength;
+    const bright = c.band >= 1;
+    this.burst(bright && s > 0.4 ? 3 : 1, bright ? '#fff4d8' : '#ffd890', 0.3 + s * 0.3);
+    this.glow = Math.max(this.glow, 0.5 + c.loud * 0.9);
+    if (s > 0.7 && c.loud > 0.35) {
+      this.wave('#ffe6b0', 1.1, 2.0, 4, 0.05, 3);
+      this.flash('#ffe0a8', 0.025);
     }
   }
 
   // ---------- 效果原件 ----------
 
-  private wave(color: string, from: number, to: number, life: number, opacity: number, force = false) {
+  /** gap：距上一圈冲击波的最短间隔（秒），避免密集的起音叠成一片 */
+  private wave(color: string, from: number, to: number, life: number, opacity: number, gap = 0.04, force = false) {
     if (!this.target) return;
-    if (!force && this.time - this.lastWave < 0.04) return;
+    if (!force && this.time - this.lastWave < gap) return;
     this.lastWave = this.time;
     const mesh = new THREE.Mesh(
       new THREE.RingGeometry(0.95, 1, 128),

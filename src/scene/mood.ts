@@ -96,20 +96,22 @@ export interface Shot {
 export const BROWSE_SHOT: Shot = { az: 1.05, el: 0.16, k: 5.4, drift: 0.012 };
 export const OVERVIEW_SHOT: Shot = { az: 0.5, el: 0.42, k: 1, drift: 0.004 };
 
-/** 每个段落一组机位，顺序与乐谱段落一致 */
+/** 每个段落一组机位，顺序与段落一致（src/audio/sections.ts）。段落较长，绕行要慢 */
 export const SHOTS: Partial<Record<BodyId, Shot[]>> = {
   mars: [
-    { az: 1.7, el: 0.12, k: 15, kEnd: 7.5, drift: 0.02 },    // 行进：侧逆光中的暗红新月，缓缓逼近
-    { az: 1.6, el: 0.22, k: 6, kEnd: 4.5, drift: -0.035 },  // 逼近
-    { az: 0.5, el: -0.08, k: 4.3, drift: 0.07 },              // 冲突：正面强光，贴近
-    { az: 2.95, el: 0.45, k: 8, kEnd: 9.5, drift: 0.015 },  // 号角：拉远，身后是暗淡的太阳
-    { az: -1.3, el: 0.06, k: 5, kEnd: 3.4, drift: -0.05 },   // 再临
-    { az: -0.3, el: 0.14, k: 4, kEnd: 3.2, drift: 0.03 },    // 毁灭
+    { az: 1.7, el: 0.12, k: 15, kEnd: 7.5, drift: 0.012 },    // 行进：侧逆光中的暗红新月，缓缓逼近
+    { az: 1.6, el: 0.22, k: 6, kEnd: 4.5, drift: -0.03 },    // 逼近
+    { az: 0.5, el: -0.08, k: 4.3, kEnd: 3.8, drift: 0.03 },  // 冲突：正面强光，贴近
+    { az: 2.2, el: 0.45, k: 8, kEnd: 9.5, drift: 0.008 },    // 号角：拉远，身后是暗淡的太阳
+    { az: -1.3, el: 0.06, k: 7, kEnd: 3.6, drift: -0.012 },  // 再临：从远处一路推近
+    { az: -0.6, el: -0.12, k: 3.8, kEnd: 3.3, drift: 0.025 }, // 顶点：低角度仰视
+    { az: -0.3, el: 0.14, k: 4, kEnd: 3, drift: 0.015 },     // 毁灭
   ],
   venus: [
-    { az: 1.95, el: 0.3, k: 11, kEnd: 6.5, drift: 0.022 },   // 晨光：侧逆光，晨昏线缓缓移过
-    { az: 1.2, el: 0.14, k: 4.6, drift: 0.035 },              // 低语
-    { az: 0.6, el: 0.55, k: 5.4, kEnd: 6, drift: 0.012 },    // 停驻
-    { az: 2.2, el: 0.2, k: 6, kEnd: 15, drift: 0.018 },      // 安眠：缓缓远去
+    { az: 1.95, el: 0.3, k: 11, kEnd: 6.5, drift: 0.01 },    // 晨光：侧逆光，晨昏线缓缓移过
+    { az: 1.2, el: 0.14, k: 4.6, kEnd: 4.2, drift: 0.015 },  // 低语
+    { az: 0.6, el: 0.55, k: 5.4, kEnd: 6, drift: 0.006 },    // 停驻
+    { az: 1.5, el: -0.1, k: 4.4, kEnd: 3.8, drift: -0.01 },  // 涟漪
+    { az: 2.2, el: 0.2, k: 6, kEnd: 15, drift: 0.01 },       // 安眠：缓缓远去
   ],
 };

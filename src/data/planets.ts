@@ -17,7 +17,7 @@ export interface Movement {
   year: number;            // 创作年份
   tempo: string;
   meter: string;
-  ready: boolean;          // 是否已实现合成版本
+  ready: boolean;          // 画面与段落是否已编排完成
   summary: string;
   epigraph: string;        // 节目单上的一句题词
   facts: string[];
@@ -224,6 +224,7 @@ export const SUITE_FACTS = [
   '1918 年 9 月 29 日由 Adrian Boult 指挥在伦敦女王大厅首演（非公开场次）。',
   'Holst 的灵感来自占星学：每个乐章描绘的是行星在占星中的“性格”，并非天文学。',
   '因此组曲中没有地球。冥王星 1930 年才被发现，Holst 生前没有为它写乐章。',
+  'Holst 本人曾两次指挥伦敦交响乐团录制全曲：1922–23 年的声学录音与 1926 年的电气录音。这里播放的是前者。',
 ];
 
 export const EARTH_NOTE =

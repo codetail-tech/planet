@@ -1,7 +1,7 @@
 {
   "name": "the-planets",
   "productName": "The Planets",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "以 Holst《行星组曲》为灵感的 3D 太阳系与音乐探索应用",
   "main": "electron/main.cjs",
   "private": true,
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
-    "dist": "npm run build && electron-builder --mac"
+    "dist": "npm run build && electron-builder --mac",
+    "analyze": "electron scripts/analyze.cjs && node scripts/cues.cjs"
   },
   "build": {
     "appId": "dev.kiro.theplanets",
