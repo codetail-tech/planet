@@ -1,7 +1,7 @@
 import type { BodyId } from '../data/planets';
 import { BODY_MAP } from '../data/planets';
 import recording from './recording.json';
-import { SECTIONS } from './sections';
+import { SECTIONS, type SectionDef } from './sections';
 
 /** 1922–23 年 Holst 指挥伦敦交响乐团的全曲录音（Wikimedia Commons，公有领域） */
 export const AUDIO_URL = './audio/holst-planets-1923.ogg';
@@ -19,6 +19,7 @@ export interface Section {
   name: string;
   caption: string;
   note: string;
+  fx?: SectionDef['fx'];
 }
 
 /** 从录音中提取的起音事件 */
@@ -29,6 +30,7 @@ export interface Cue {
   band: number;      // 能量最集中的频段：0 低 / 1 中 / 2 高
   section: number;
   final: boolean;    // 乐章最后一记重音
+  peak: boolean;     // 全乐章最强的一记
 }
 
 export interface Track {
@@ -55,10 +57,10 @@ export function getTrack(id: BodyId): Track | null {
   if (!raw || !defs) return null;
   const duration = raw.end - raw.start;
   const sections: Section[] = defs.map((d, i) => ({
-    time: d.at, end: defs[i + 1]?.at ?? duration, name: d.name, caption: d.caption, note: d.note,
+    time: d.at, end: defs[i + 1]?.at ?? duration, name: d.name, caption: d.caption, note: d.note, fx: d.fx,
   }));
   const secAt = (t: number) => Math.max(0, sections.findIndex((s) => t >= s.time && t < s.end));
-  const cues: Cue[] = raw.events.map(([time, strength, loud, band]) => ({ time, strength, loud, band, section: secAt(time), final: false }));
+  const cues: Cue[] = raw.events.map(([time, strength, loud, band]) => ({ time, strength, loud, band, section: secAt(time), final: false, peak: false }));
   // 最后一记重音：乐章末尾 20 秒内最强的起音
   let best = -1;
   for (let i = cues.length - 1; i >= 0 && cues[i].time > duration - 20; i--) {
@@ -66,6 +68,11 @@ export function getTrack(id: BodyId): Track | null {
     if (c.strength * c.loud > (best >= 0 ? cues[best].strength * cues[best].loud : 0.3)) best = i;
   }
   if (best >= 0) cues[best].final = true;
+  // 全曲最强的一记：有标为 climax 的段落时只在其中找
+  const inClimax = (c: Cue) => sections[c.section].fx === 'climax';
+  const pool = cues.some(inClimax) ? cues.filter(inClimax) : cues;
+  const peak = pool.reduce<Cue | null>((m, c) => (!m || c.strength * c.loud > m.strength * m.loud ? c : m), null);
+  if (peak) peak.peak = true;
   const env = Uint8Array.from(atob(raw.env), (c) => c.charCodeAt(0));
   const track: Track = {
     id, title: BODY_MAP[id].movement?.titleEn ?? id, start: raw.start, end: raw.end, duration,
@@ -94,6 +101,7 @@ export class RecordingPlayer {
   private vol = 0;
   private target = 0;
   private master = 0.9;
+  private settleTimer = 0;
 
   private cueL: Listener<Cue>[] = [];
   private sectionL: Listener<Section | null>[] = [];
@@ -116,6 +124,7 @@ export class RecordingPlayer {
   get isPlaying() { return this.playing; }
   get current(): Track | null { return this.track; }
   get duration() { return this.track?.duration ?? 0; }
+  get section(): Section | null { return this.track?.sections[this.sectionIdx] ?? null; }
   get position(): number {
     if (!this.track) return 0;
     if (!this.playing) return this.pausedAt;
@@ -136,6 +145,7 @@ export class RecordingPlayer {
     from = Math.max(0, Math.min(t.duration - 0.5, from));
     this.el.currentTime = t.start + from;
     this.seekIndices(from);
+    clearTimeout(this.settleTimer);
     this.playing = true;
     this.vol = 0;
     this.el.volume = 0;
@@ -153,6 +163,21 @@ export class RecordingPlayer {
     this.pausedAt = this.position;
     this.playing = false;
     this.target = 0;
+    this.settle();
+  }
+
+  /**
+   * 淡出由每帧的 update() 驱动；窗口在后台时没有帧，
+   * 所以再用一个定时器保证声音一定会停下，不会一路播进下一个乐章。
+   */
+  private settle() {
+    clearTimeout(this.settleTimer);
+    this.settleTimer = window.setTimeout(() => {
+      if (this.playing) return;
+      this.vol = 0;
+      this.el.volume = 0;
+      this.el.pause();
+    }, FADE * 1000 + 150);
   }
 
   toggle() { return this.playing ? this.pause() : this.play(); }
@@ -175,6 +200,7 @@ export class RecordingPlayer {
     this.playing = false;
     this.pausedAt = 0;
     this.target = 0;
+    this.settle();
     this.sectionIdx = -1;
     this.sectionL.forEach((f) => f(null));
   }
@@ -221,6 +247,7 @@ export class RecordingPlayer {
       this.playing = false;
       this.pausedAt = 0;
       this.target = 0;
+      this.settle();
       this.seekIndices(0);
       this.endL.forEach((f) => f());
     }

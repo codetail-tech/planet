@@ -1,7 +1,7 @@
 {
   "name": "the-planets",
   "productName": "The Planets",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "以 Holst《行星组曲》为灵感的 3D 太阳系与音乐探索应用",
   "main": "electron/main.cjs",
   "private": true,

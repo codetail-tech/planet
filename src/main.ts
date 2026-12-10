@@ -218,7 +218,7 @@ music.onSection((s: Section | null) => {
     if (shot && selected === playingId) sys.setShot(shot, s.end - s.time, idx === 0 ? 5 : 3.5);
   }
 });
-music.onCue((c) => fx.onCue(c, music.current!.sections.length));
+music.onCue((c) => fx.onCue(c, music.current!.sections[c.section]));
 music.onEnd(() => {
   // 曲终：留一段寂静，再回到题卡
   setTimeout(() => {
@@ -284,6 +284,11 @@ function frame(now: number) {
   music.update(dt);
   syncPlayState();
   fx.update(dt, music.isPlaying ? music.level() * 0.6 : 0, music.isPlaying);
+  // 标为 fade 的段落：画面随音乐一起沉入黑暗；结束后再慢慢亮回来
+  const sec = music.isPlaying ? music.section : null;
+  const fadeK = sec?.fx === 'fade' ? Math.min(1, (music.position - sec.time) / (sec.end - sec.time)) : 0;
+  const dimTo = Math.pow(fadeK, 1.3) * 0.92;
+  sys.dim += (dimTo - sys.dim) * Math.min(1, dt * (dimTo > sys.dim ? 2 : 0.4));
   sys.update(dt);
 
   if (music.current) {

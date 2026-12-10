@@ -75,6 +75,10 @@ export class SolarSystem {
   fxBloom = 0;
   flash = new THREE.Color(0, 0, 0);
   shake = 0;
+  /** 额外的色差（魔幻感），随时间衰减 */
+  fxAberration = 0;
+  /** 画面整体压暗 0–1（乐曲消失在寂静里） */
+  dim = 0;
 
   private mood: Mood = cloneMood(MOODS.night);
   private moodTarget: Mood = MOODS.night;
@@ -451,7 +455,9 @@ export class SolarSystem {
     u.uAspect.value = this.camera.aspect;
     u.uFlash.value.copy(this.flash);
     this.flash.multiplyScalar(Math.pow(0.004, dt));
-    this.renderer.toneMappingExposure = m.exposure;
+    u.uAberration.value = 0.0015 + this.fxAberration;
+    this.fxAberration *= Math.pow(0.01, dt);
+    this.renderer.toneMappingExposure = m.exposure * (1 - this.dim);
     this.bloom.strength = m.bloom + this.fxBloom;
 
     const sun = this.bodies.get('sun')!;

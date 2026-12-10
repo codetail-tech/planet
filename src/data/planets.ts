@@ -70,7 +70,7 @@ export const BODIES: BodyData[] = [
     ],
     movement: {
       number: 'III', titleEn: 'Mercury, the Winged Messenger', titleZh: '水星，飞翔的使者',
-      year: 1916, tempo: 'Vivace', meter: '6/8', ready: false,
+      year: 1916, tempo: 'Vivace', meter: '6/8', ready: true,
       summary: '轻盈、快速、捉摸不定，是七个乐章中最后完成的一首。',
       epigraph: '一闪而过的信使，还没看清，已经飞远。',
       facts: ['乐章中两个相距三全音的调性交替出现，营造飘忽感。'],
@@ -149,7 +149,7 @@ export const BODIES: BodyData[] = [
     ],
     movement: {
       number: 'IV', titleEn: 'Jupiter, the Bringer of Jollity', titleZh: '木星，欢乐的使者',
-      year: 1914, tempo: 'Allegro giocoso', meter: '2/4', ready: false,
+      year: 1914, tempo: 'Allegro giocoso', meter: '2/4', ready: true,
       summary: '热烈欢快，中段出现宽广庄严的旋律。',
       epigraph: '欢乐，以及欢乐深处的庄严。',
       facts: ['中段旋律后来被 Holst 改编为赞美诗《I Vow to Thee, My Country》，曲调名为 Thaxted。'],
@@ -168,7 +168,7 @@ export const BODIES: BodyData[] = [
     ],
     movement: {
       number: 'V', titleEn: 'Saturn, the Bringer of Old Age', titleZh: '土星，老年的使者',
-      year: 1915, tempo: 'Adagio', meter: '4/4', ready: false,
+      year: 1915, tempo: 'Adagio', meter: '4/4', ready: true,
       summary: '像钟摆一样缓慢的和弦描绘时间的流逝。',
       epigraph: '岁月像钟摆一样，缓慢地走过。',
       facts: ['据记载这是 Holst 本人最喜爱的乐章。'],
@@ -187,7 +187,7 @@ export const BODIES: BodyData[] = [
     ],
     movement: {
       number: 'VI', titleEn: 'Uranus, the Magician', titleZh: '天王星，魔术师',
-      year: 1915, tempo: 'Allegro', meter: '6/4', ready: false,
+      year: 1915, tempo: 'Allegro', meter: '6/4', ready: true,
       summary: '以铜管强奏的四音动机开场，诙谐而带点诡异。',
       epigraph: '四个音，一场魔术。',
       facts: ['四音动机 G–E♭–A–B 常被解读为德语音名 G–S–A–H，即 GuStAv Holst。'],
@@ -206,7 +206,7 @@ export const BODIES: BodyData[] = [
     ],
     movement: {
       number: 'VII', titleEn: 'Neptune, the Mystic', titleZh: '海王星，神秘主义者',
-      year: 1915, tempo: 'Andante', meter: '5/4', ready: false,
+      year: 1915, tempo: 'Andante', meter: '5/4', ready: true,
       summary: '全曲在幕后女声合唱中渐弱，消失在寂静里。',
       epigraph: '歌声从很远的地方传来，然后消失在寂静里。',
       facts: ['乐谱要求合唱队置于另一房间，最后一小节反复直至声音消失。'],

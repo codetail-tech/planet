@@ -6,6 +6,10 @@ const fs = require('node:fs');
 
 app.commandLine.appendSwitch('mute-audio');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// 窗口被遮挡时 Chromium 会暂停渲染，测试需要画面持续运行
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const OUT = path.join(__dirname, '..', 'release', 'smoke');
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -17,7 +21,7 @@ const probe = (label) => `({ label: ${JSON.stringify(label)}, playing: music.isP
   error: music.el.error && music.el.error.message, level: +music.level().toFixed(2) })`;
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1440, height: 900, show: true, titleBarStyle: 'hiddenInset' });
+  const win = new BrowserWindow({ width: 1440, height: 900, show: true, titleBarStyle: 'hiddenInset', webPreferences: { backgroundThrottling: false } });
   const errors = [];
   win.webContents.on('console-message', (e) => {
     if (e.level === 'error' || e.level === 'warning') errors.push(`[${e.level}] ${e.message}`);
