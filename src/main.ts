@@ -194,14 +194,20 @@ function setupPlayer(id: BodyId) {
     `<span style="left:${(s.time / track.duration) * 100}%" data-name="${s.name}"></span>`).join('');
 }
 
+/** 字幕的中英两行 */
+type Bilingual = { zh: string; en: string };
 let itTimer = 0;
-function showIntertitle(name: string, line: string, hold = 7000) {
+function showIntertitle(name: Bilingual, line: Bilingual, hold = 7000) {
   const it = $('#intertitle');
   it.classList.remove('show');
   clearTimeout(itTimer);
+  const fill = (sel: string, t: Bilingual) => {
+    it.querySelector(`${sel} .zh`)!.textContent = t.zh;
+    it.querySelector(`${sel} .en`)!.textContent = t.en;
+  };
   itTimer = window.setTimeout(() => {
-    it.querySelector('.it-name')!.textContent = name;
-    it.querySelector('.it-line')!.textContent = line;
+    fill('.it-name', name);
+    fill('.it-line', line);
     it.classList.add('show');
     itTimer = window.setTimeout(() => it.classList.remove('show'), hold);
   }, 700);
@@ -213,7 +219,7 @@ music.onSection((s: Section | null) => {
   if (!s || !playingId) return;
   const idx = music.current!.sections.indexOf(s);
   if (music.isPlaying) {
-    showIntertitle(s.name, s.caption);
+    showIntertitle({ zh: s.name, en: s.nameEn }, { zh: s.caption, en: s.captionEn });
     const shot = SHOTS[playingId]?.[idx];
     if (shot && selected === playingId) sys.setShot(shot, s.end - s.time, idx === 0 ? 5 : 3.5);
   }
@@ -223,7 +229,7 @@ music.onEnd(() => {
   // 曲终：留一段寂静，再回到题卡
   setTimeout(() => {
     if (music.isPlaying) return;
-    showIntertitle('', 'Fine', 4000);
+    showIntertitle({ zh: '', en: '' }, { zh: '终', en: 'Fine' }, 4000);
     sys.focusOn(selected);
     renderCard();
   }, 1500);
@@ -256,7 +262,8 @@ function syncPlayState() {
   sys.performing = p;
   $('#p-play').classList.toggle('playing', p);
   if (p) toggleNotes(false);
-  hideIntertitle();
+  // 只在停下时收起字幕。开始播放的同一帧里，第一段的字幕刚刚排上，不能被清掉
+  else hideIntertitle();
   renderCard();
 }
 

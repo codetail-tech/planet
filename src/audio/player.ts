@@ -17,7 +17,9 @@ export interface Section {
   time: number;
   end: number;
   name: string;
+  nameEn: string;
   caption: string;
+  captionEn: string;
   note: string;
   fx?: SectionDef['fx'];
 }
@@ -57,7 +59,8 @@ export function getTrack(id: BodyId): Track | null {
   if (!raw || !defs) return null;
   const duration = raw.end - raw.start;
   const sections: Section[] = defs.map((d, i) => ({
-    time: d.at, end: defs[i + 1]?.at ?? duration, name: d.name, caption: d.caption, note: d.note, fx: d.fx,
+    time: d.at, end: defs[i + 1]?.at ?? duration, name: d.name, nameEn: d.nameEn,
+    caption: d.caption, captionEn: d.captionEn, note: d.note, fx: d.fx,
   }));
   const secAt = (t: number) => Math.max(0, sections.findIndex((s) => t >= s.time && t < s.end));
   const cues: Cue[] = raw.events.map(([time, strength, loud, band]) => ({ time, strength, loud, band, section: secAt(time), final: false, peak: false }));

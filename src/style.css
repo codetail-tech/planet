@@ -107,12 +107,19 @@ body.intro .label { opacity: 0 !important; }
 
 /* ---------- 字幕 ---------- */
 #intertitle {
-  position: fixed; left: 0; right: 0; bottom: 20vh; text-align: center; z-index: 5;
+  position: fixed; left: 0; right: 0; bottom: 16vh; text-align: center; z-index: 5;
   pointer-events: none; opacity: 0; transition: opacity 2.2s ease;
+  /* 贴着字形的暗影：亮色星球前也看得清，又不会显出一块底色 */
+  text-shadow: 0 0 2px rgba(5, 6, 12, 0.9), 0 0 10px rgba(5, 6, 12, 0.75), 0 0 28px rgba(5, 6, 12, 0.6);
 }
 #intertitle.show { opacity: 1; }
-.it-name { font-family: var(--zh); font-size: 12px; letter-spacing: 0.8em; color: var(--gold); margin-bottom: 16px; padding-left: 0.8em; }
-.it-line { font-family: var(--zh); font-size: 26px; letter-spacing: 0.22em; color: rgba(236, 227, 208, 0.92); text-shadow: 0 0 24px rgba(0, 0, 0, 0.8); }
+#intertitle span { display: block; }
+#intertitle span:empty { display: none; }
+.it-name { margin-bottom: 18px; }
+.it-name .zh { font-family: var(--zh); font-size: 12px; letter-spacing: 0.8em; padding-left: 0.8em; color: var(--gold); }
+.it-name .en { font-family: var(--serif); font-size: 10.5px; letter-spacing: 0.42em; padding-left: 0.42em; text-transform: uppercase; color: var(--gold); opacity: 0.85; margin-top: 7px; }
+.it-line .zh { font-family: var(--zh); font-size: 26px; letter-spacing: 0.22em; color: rgba(236, 227, 208, 0.92); }
+.it-line .en { font-family: var(--serif); font-style: italic; font-size: 18px; letter-spacing: 0.03em; color: rgba(236, 227, 208, 0.8); margin-top: 10px; }
 
 /* ---------- 节拍 ---------- */
 

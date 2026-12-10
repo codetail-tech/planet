@@ -27,7 +27,9 @@ app.whenReady().then(async () => {
   const js = (code) => win.webContents.executeJavaScript(code, true);
   const shot = async (name) => fs.writeFileSync(path.join(OUT, `${name}.png`), (await win.webContents.capturePage()).toPNG());
   const probe = () => js(`({ playing: music.isPlaying, paused: music.el.paused, pos: +music.position.toFixed(1),
-    section: music.section && music.section.name, dim: +sys.dim.toFixed(2), error: music.el.error && music.el.error.message })`);
+    section: music.section && music.section.name, dim: +sys.dim.toFixed(2), error: music.el.error && music.el.error.message,
+    it: document.querySelector('#intertitle').classList.contains('show')
+      ? [...document.querySelectorAll('#intertitle span')].map((e) => e.textContent).filter(Boolean).join(' | ') : null })`);
   await wait(2000);
   await js(`document.querySelector('#enter').click()`);
   await wait(4000);
@@ -60,10 +62,11 @@ app.whenReady().then(async () => {
       states.push(await probe());
       await shot(`${id}-fade-end`);
     }
-    // 跳到结尾，确认自动停下
+    // 跳到结尾，确认自动停下，并出现“终 / Fine”
     await js(`music.seek(music.duration - 2)`);
-    await wait(4000);
+    await wait(5500);
     states.push(await probe());
+    await shot(`${id}-fine`);
     report.push({ id, sections: info.names.join(' / '), peak: info.peak, states });
     void mi;
   }
