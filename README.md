@@ -55,10 +55,15 @@ npm start        # 构建后以正式版本运行
 打包 DMG，输出到 `release/`：
 
 ```bash
-CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist
+npm run dist
 ```
 
-安装包没有签名，也没有经过 Apple 公证。自己构建的可以直接打开。从网上下载的副本会被 macOS 拦截，把 App 拖进“应用程序”后运行：
+打包时会给 App 做完整的本地签名（ad-hoc），但没有用 Apple 开发者证书，也没有经过公证。自己构建的可以直接打开。从网上下载的副本，第一次打开时会被 macOS 拦截：
+
+1. 把 App 拖进“应用程序”，双击打开，在提示框里点“完成”。
+2. 打开“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”，再确认一次。
+
+也可以在终端里去掉下载标记，之后就能直接打开：
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/The Planets.app"
@@ -109,3 +114,9 @@ SMOKE_INDEX="$PWD/release/mac-arm64/The Planets.app/Contents/Resources/app.asar/
 - **作品**：Holst 于 1934 年去世，作品已进入公有领域。
 - **星球数据**：[NASA Planetary Fact Sheet](https://nssdc.gsfc.nasa.gov/planetary/factsheet/)。
 - **轨道根数**：[JPL Approximate Positions of the Planets](https://ssd.jpl.nasa.gov/planets/approx_pos.html)。
+
+## 许可 / License
+
+代码以 [MIT 许可证](LICENSE) 发布。`public/audio/` 里的录音不在此许可范围内，它本身属公有领域，见上一节。
+
+Code is released under the [MIT License](LICENSE). The recording in `public/audio/` is not covered by it; it is in the public domain (see above).
