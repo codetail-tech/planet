@@ -1,4 +1,40 @@
+# 依赖
 node_modules/
+
+# 构建与打包产物（npm run build / npm run dist 生成）
 dist/
+dist-ssr/
 release/
+out/
+*.tsbuildinfo
+
+# 日志
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 环境变量与本机配置（可能含密钥）
+.env
+.env.*
+!.env.example
+*.local
+
+# 缓存与测试覆盖率
+.cache/
+.vite/
+.eslintcache
+coverage/
+
+# 编辑器
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+
+# 系统文件
 .DS_Store
+Thumbs.db
